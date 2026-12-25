@@ -11,11 +11,11 @@ class Invoice extends Model
 
     public function balanceSen(): int
     {
-        return $this->amount_sen - $this->paid_sen;
+        return $this->amount_sen - $this->paid_sen - $this->written_off_sen;
     }
 
     public function scopeOpen(Builder $q): void
     {
-        $q->whereColumn('paid_sen', '<', 'amount_sen');
+        $q->where('balance_sen', '>', 0);
     }
 }

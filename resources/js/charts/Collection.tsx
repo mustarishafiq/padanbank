@@ -4,7 +4,7 @@ import ChartCard from './ChartCard';
 import Tip from './Tip';
 import useSize, { ticks } from './useSize';
 
-export type CollectionPoint = { date: string; billed: number; paid: number };
+export type CollectionPoint = { date: string; billed: number; paid: number; balance: number };
 
 const TOP = 14, BOTTOM = 28, LEFT = 62, RIGHT = 10;
 const time = (iso: string) => Date.parse(`${iso}T00:00:00Z`);
@@ -38,7 +38,7 @@ export default function Collection({ points }: { points: CollectionPoint[] }) {
             title="Kutipan invois"
             note="Jumlah terkumpul. Ruang antara dua garis ialah duit yang belum dikutip"
             head={['Tarikh', 'Dibilkan', 'Dah dibayar', 'Belum dikutip']}
-            rows={points.map((p) => [day(p.date), rm(p.billed), rm(p.paid), rm(p.billed - p.paid)])}
+            rows={points.map((p) => [day(p.date), rm(p.billed), rm(p.paid), rm(p.balance)])}
             legend={<ul className="legend"><li className="billed"><i className="key" />Dibilkan</li><li className="sah"><i className="key" />Dah dibayar</li></ul>}
         >
             <div ref={ref} className="plot">
@@ -68,7 +68,7 @@ export default function Collection({ points }: { points: CollectionPoint[] }) {
                 {focus && (
                     <Tip x={x(focus.date)} width={width}>
                         <span>{day(focus.date)}</span>
-                        <strong>{rm(focus.billed - focus.paid)}</strong><span>belum dikutip</span>
+                        <strong>{rm(focus.balance)}</strong><span>belum dikutip</span>
                         <div className="billed"><i className="key" /><b>{rm(focus.billed)}</b> dibilkan</div>
                         <div className="sah"><i className="key" /><b>{rm(focus.paid)}</b> dibayar</div>
                     </Tip>

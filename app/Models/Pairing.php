@@ -19,7 +19,7 @@ class Pairing extends Model
 
     public function invoices(): BelongsToMany
     {
-        return $this->belongsToMany(Invoice::class)->withPivot('allocated_sen')->orderBy('invoices.id');
+        return $this->belongsToMany(Invoice::class)->withPivot('allocated_sen', 'written_off_sen')->orderBy('invoices.id');
     }
 
     public function decider(): BelongsTo

@@ -2,13 +2,13 @@ import { Link } from '@inertiajs/react';
 import { useMemo } from 'react';
 import CountUp from '../parts/CountUp';
 import { rmShort } from '../money';
-import { statuses, type Tab } from '../types';
+import { statuses, type Status } from '../types';
 import useSize from './useSize';
 
 const LINES = 72;
 const STEPS = 36;
 
-type Props = { flow: Record<Tab, { count: number; sen: number }> };
+type Props = { flow: Record<Status, { count: number; sen: number }> };
 
 /** Bahagi garis ikut jumlah duit. Status yang ada duit sentiasa dapat sekurang-kurangnya satu garis. */
 function share(flow: Props['flow']) {
@@ -32,7 +32,7 @@ export default function Flow({ flow }: Props) {
         const along = down ? height : width;
         const counts = share(flow);
         const slot = across / statuses.length;
-        const out: { d: string; key: Tab; first: boolean }[] = [];
+        const out: { d: string; key: Status; first: boolean }[] = [];
         let n = 0;
 
         counts.forEach((count, s) => {

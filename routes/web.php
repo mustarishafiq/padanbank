@@ -30,5 +30,8 @@ Route::middleware('auth')->group(function () {
     Route::post('/padanan/{id}/sahkan', [LedgerController::class, 'confirm'])->whereNumber('id');
     Route::post('/padanan/{id}/tolak', [LedgerController::class, 'reject'])->whereNumber('id');
     Route::post('/padanan/{id}/batal', [LedgerController::class, 'undo'])->whereNumber('id');
+    Route::post('/padanan/{id}/tutup-baki', [LedgerController::class, 'closeBalance'])->whereNumber('id');
+    Route::post('/bayaran/{transaction}/asingkan', [LedgerController::class, 'setAside'])->whereNumber('transaction');
+    Route::post('/bayaran/{transaction}/kembalikan', [LedgerController::class, 'restore'])->whereNumber('transaction');
     Route::post('/bayaran/{transaction}/padan', [LedgerController::class, 'pair'])->whereNumber('transaction');
 });

@@ -6,6 +6,7 @@ export type Invoice = {
     amount_sen: number;
     balance_sen: number;
     allocated_sen: number;
+    written_off_sen: number;
 };
 
 export type Pairing = {
@@ -26,9 +27,15 @@ export type Row = {
     reference: string;
     amount_sen: number;
     pairing: Pairing | null;
+    aside: { reason: string; note: string | null; by: string } | null;
 };
 
-export type Tab = 'kuning' | 'hijau' | 'merah' | 'sah';
+/** Status dalam aliran duit. */
+export type Status = 'kuning' | 'hijau' | 'merah' | 'sah';
+export type Tab = Status | 'asing';
+
+export type Filter = { q: string; bulan: string; susun: 'tarikh' | 'jumlah' };
+export type Reason = { key: string; label: string };
 
 export type Page<T> = { data: T[]; current_page: number; last_page: number; total: number; prev_page_url: string | null; next_page_url: string | null };
 
@@ -37,7 +44,7 @@ export type Shared = {
     flash: { id: string; notice: string | null; problem: string | null } | null;
 };
 
-export const statuses: { key: Tab; label: string }[] = [
+export const statuses: { key: Status; label: string }[] = [
     { key: 'sah', label: 'Disahkan' },
     { key: 'hijau', label: 'Pasti' },
     { key: 'kuning', label: 'Perlu semak' },

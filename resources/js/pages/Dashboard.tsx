@@ -8,21 +8,22 @@ import { day, month as monthName, rm, rmWhole } from '../money';
 import CountUp from '../parts/CountUp';
 import Icon from '../parts/Icon';
 import Rosette from '../parts/Rosette';
-import { statuses, type Tab } from '../types';
+import { statuses, type Status } from '../types';
 
 type Props = {
     months: string[];
     month: string | null;
     working: boolean;
-    flow: Record<Tab, { count: number; sen: number }>;
+    flow: Record<Status, { count: number; sen: number }>;
     incoming: IncomingData;
     collection: CollectionPoint[];
     aging: { as_of: string | null; buckets: { label: string; sen: number }[] };
+    aside: { count: number; sen: number };
     debtors: { customer: string; sen: number; count: number }[];
-    invoices: { billed: number; paid: number; open: number; days_to_pay: number | null };
+    invoices: { billed: number; paid: number; balance: number; open: number; days_to_pay: number | null };
 };
 
-export default function Dashboard({ months, month, working, flow, incoming, collection, aging, debtors, invoices }: Props) {
+export default function Dashboard({ months, month, working, flow, incoming, collection, aging, debtors, invoices, aside }: Props) {
     const { start, stop } = usePoll(working ? 1500 : 10000, { except: ['months', 'month', 'flash'] }, { autoStart: false });
     useEffect(() => { start(); return stop; }, [working]);
 
@@ -42,7 +43,7 @@ export default function Dashboard({ months, month, working, flow, incoming, coll
 
     const total = statuses.reduce((sum, s) => sum + flow[s.key].sen, 0);
     const rate = invoices.billed ? Math.round((invoices.paid / invoices.billed) * 100) : 0;
-    const next: [Tab, string] | null = flow.hijau.count ? ['hijau', `Sahkan ${flow.hijau.count} yang pasti`] : flow.kuning.count ? ['kuning', `Semak ${flow.kuning.count} bayaran`] : null;
+    const next: [Status, string] | null = flow.hijau.count ? ['hijau', `Sahkan ${flow.hijau.count} yang pasti`] : flow.kuning.count ? ['kuning', `Semak ${flow.kuning.count} bayaran`] : null;
 
     return (
         <>
@@ -72,13 +73,18 @@ export default function Dashboard({ months, month, working, flow, incoming, coll
                 </div>
                 <div>
                     <dt>Belum dikutip</dt>
-                    <dd><CountUp value={invoices.billed - invoices.paid} format={rmWhole} /></dd>
+                    <dd><CountUp value={invoices.balance} format={rmWhole} /></dd>
                     <p>{invoices.open} invois masih terbuka</p>
                 </div>
                 <div>
                     <dt>Purata masa bayar</dt>
                     <dd>{invoices.days_to_pay === null ? 'Belum ada' : <CountUp value={invoices.days_to_pay} format={(n) => `${n} hari`} />}</dd>
                     <p>{invoices.days_to_pay === null ? 'Sahkan padanan untuk mula mengira' : 'Dari tarikh invois hingga bayaran'}</p>
+                </div>
+                <div>
+                    <dt>Bukan bayaran invois</dt>
+                    <dd><CountUp value={aside.sen} format={rmWhole} /></dd>
+                    <p>{aside.count === 0 ? 'Tiada yang diasingkan' : <Link href="/semakan?tab=asing">{aside.count} diasingkan</Link>}</p>
                 </div>
             </dl>
 

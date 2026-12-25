@@ -5,7 +5,7 @@ import type { Page } from '../types';
 
 type Log = { id: number; action: string; summary: string; by: string; day: string; time: string };
 
-const icons: Record<string, [IconName, string]> = { sahkan: ['check', 'sah'], tolak: ['close', 'merah'], batal: ['undo', 'kuning'], 'padan manual': ['link', 'hijau'] };
+const icons: Record<string, [IconName, string]> = { sahkan: ['check', 'sah'], tolak: ['close', 'merah'], batal: ['undo', 'kuning'], 'padan manual': ['link', 'hijau'], asingkan: ['aside', 'asing'], kembalikan: ['undo', 'kuning'], 'tutup baki': ['coin', 'hijau'] };
 
 export default function History({ logs }: { logs: Page<Log> }) {
     const days = [...new Set(logs.data.map((l) => l.day))];

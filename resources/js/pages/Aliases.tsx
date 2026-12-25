@@ -4,6 +4,9 @@ import type { Page } from '../types';
 
 type Props = { most: number; aliases: Page<{ id: number; payer_key: string; customer: string; times: number }> };
 
+/** Kamus simpan nama dalam huruf besar supaya padanan tak bergantung pada ejaan huruf. */
+const proper = (name: string) => name.toLowerCase().replace(/(^|\s)\S/g, (c) => c.toUpperCase()).replace(/\bPlt\b/g, 'PLT');
+
 export default function Aliases({ most, aliases }: Props) {
     return (
         <>
@@ -16,7 +19,7 @@ export default function Aliases({ most, aliases }: Props) {
                         <li key={a.id}>
                             <span className="payer">{a.payer_key}</span>
                             <span className="wire" aria-hidden="true"><i style={{ height: `${2 + (a.times / most) * 8}px`, animationDelay: `${Math.min(i, 20) * 40}ms` }} /></span>
-                            <span className="customer">{a.customer}</span>
+                            <span className="customer">{proper(a.customer)}</span>
                             <small>{a.times} kali</small>
                         </li>
                     ))}

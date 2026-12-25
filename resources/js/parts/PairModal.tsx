@@ -1,24 +1,50 @@
-import { router } from '@inertiajs/react';
+import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { rm } from '../money';
 import type { Row } from '../types';
+import CloseBalance from './CloseBalance';
+import Icon from './Icon';
 import InvoicePicker from './InvoicePicker';
 import Modal from './Modal';
 import { stateOf } from './PairItem';
 import Ring from './Ring';
+import SetAside from './SetAside';
 
 export default function PairModal({ row, onClose }: { row: Row; onClose: () => void }) {
     const state = stateOf(row);
-    const [picking, setPicking] = useState(state === 'merah');
+    const { write_off_limit: limit } = usePage<{ write_off_limit: number }>().props;
+    const [view, setView] = useState<'main' | 'pick' | 'aside'>('main');
+    const [moved, setMoved] = useState(false);
+    const [close, setClose] = useState(false);
+    const go = (to: typeof view) => { setMoved(true); setView(to); };
     const [busy, setBusy] = useState(false);
     const p = row.pairing;
 
-    const act = (action: string) =>
-        router.post(`/padanan/${p!.id}/${action}`, {}, { preserveScroll: true, onStart: () => setBusy(true), onSuccess: onClose, onFinish: () => setBusy(false) });
+    const send = (url: string, data = {}) =>
+        router.post(url, data, { preserveScroll: true, onStart: () => setBusy(true), onSuccess: onClose, onFinish: () => setBusy(false) });
 
-    if (picking || !p) {
-        return <InvoicePicker row={row} onClose={onClose} onBack={p ? () => setPicking(false) : undefined} />;
+    const act = (action: string, data = {}) => send(`/padanan/${p!.id}/${action}`, data);
+
+    if (view === 'aside') {
+        return <SetAside row={row} onClose={onClose} onBack={() => go('main')} />;
     }
+    if (row.aside) {
+        return (
+            <Modal title="Bayaran diasingkan" onClose={onClose} footer={<button disabled={busy} onClick={() => send(`/bayaran/${row.id}/kembalikan`)}><Icon name="undo" size={20} />Kembalikan ke semakan</button>}>
+                <div className="paying"><strong>{rm(row.amount_sen)}</strong><p>{row.description}</p><small>{row.date}</small></div>
+                <h3>{row.aside.reason}</h3>
+                {row.aside.note && <p>{row.aside.note}</p>}
+                <p className="by">Diasingkan oleh {row.aside.by}</p>
+            </Modal>
+        );
+    }
+    if (view === 'pick' || !p) {
+        return <InvoicePicker row={row} limit={limit} still={moved} onClose={onClose} onBack={p ? () => go('main') : undefined} onAside={() => go('aside')} />;
+    }
+
+    const small = (sen: number) => sen > 0 && sen <= limit;
+    const owed = p.invoices.reduce((sum, i) => sum + i.balance_sen, 0); // Selepas disahkan: baki yang tinggal.
+    const writtenOff = p.invoices.reduce((sum, i) => sum + i.written_off_sen, 0);
 
     const plus = p.reasons.filter((r) => r.points > 0);
 
@@ -26,13 +52,17 @@ export default function PairModal({ row, onClose }: { row: Row; onClose: () => v
         <Modal
             title={state === 'sah' ? 'Padanan disahkan' : state === 'hijau' ? 'Padanan pasti' : 'Semak padanan ini'}
             onClose={onClose}
+            still={moved}
             footer={state === 'sah' ? (
-                <button className="danger" disabled={busy} onClick={() => act('batal')}>Batalkan pengesahan</button>
+                <>
+                    <button className="danger" disabled={busy} onClick={() => act('batal')}>Batalkan pengesahan</button>
+                    {small(owed) && <button className="primary" disabled={busy} onClick={() => act('tutup-baki')}>Tutup baki {rm(owed)}</button>}
+                </>
             ) : (
                 <>
                     <button className="danger" disabled={busy} onClick={() => act('tolak')}>Tolak</button>
-                    <button disabled={busy} onClick={() => setPicking(true)}>Pilih lain</button>
-                    <button className="primary" disabled={busy} onClick={() => act('sahkan')}>Sahkan</button>
+                    <button disabled={busy} onClick={() => go('pick')}>Pilih lain</button>
+                    <button className="primary" disabled={busy} onClick={() => act('sahkan', { tutup_baki: close })}>Sahkan</button>
                 </>
             )}
         >
@@ -56,8 +86,9 @@ export default function PairModal({ row, onClose }: { row: Row; onClose: () => v
             </div>
 
             {p.difference_sen !== 0 && (
-                <p className="callout">Bayaran {p.difference_sen < 0 ? 'kurang' : 'lebih'} {rm(Math.abs(p.difference_sen))}. {p.difference_sen < 0 ? 'Baki invois kekal terbuka.' : 'Lebihan direkod, tapi tak diagih.'}</p>
+                <p className="callout">Bayaran {p.difference_sen < 0 ? 'kurang' : 'lebih'} {rm(Math.abs(p.difference_sen))}. {p.difference_sen > 0 ? 'Lebihan direkod, tapi tak diagih.' : writtenOff > 0 ? `${rm(writtenOff)} ditutup sebagai beza kecil.` : close ? 'Bakinya akan ditutup.' : 'Baki invois kekal terbuka.'}</p>
             )}
+            {p.status === 'suggested' && small(-p.difference_sen) && <CloseBalance sen={-p.difference_sen} checked={close} onChange={setClose} />}
 
             <h3>{p.score === null ? 'Siapa yang padankan' : 'Kenapa padanan ini dicadangkan'}</h3>
             {p.score !== null && (
@@ -77,6 +108,7 @@ export default function PairModal({ row, onClose }: { row: Row; onClose: () => v
                     </li>
                 ))}
             </ul>
+            {p.status === 'suggested' && <button className="text aside-link" onClick={() => go('aside')}><Icon name="aside" size={20} />Bukan bayaran invois</button>}
             {p.decided && <p className="by">Disahkan oleh {p.decided}</p>}
         </Modal>
     );

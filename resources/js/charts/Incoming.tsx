@@ -1,11 +1,11 @@
 import { useState } from 'react';
 import { day, month, rm, rmShort } from '../money';
-import { statuses, type Tab } from '../types';
+import { statuses, type Status } from '../types';
 import ChartCard from './ChartCard';
 import Tip from './Tip';
 import useSize, { ticks } from './useSize';
 
-export type IncomingData = { unit: 'week' | 'month'; rows: ({ start: string } & Record<Tab, number>)[] };
+export type IncomingData = { unit: 'week' | 'month'; rows: ({ start: string } & Record<Status, number>)[] };
 
 const TOP = 14, BOTTOM = 28, LEFT = 62;
 

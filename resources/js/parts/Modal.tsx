@@ -1,14 +1,14 @@
 import { useEffect, useId, useRef, type PointerEvent, type ReactNode } from 'react';
 import Icon from './Icon';
 
-type Props = { title: string; onClose: () => void; onBack?: () => void; children: ReactNode; footer?: ReactNode };
+type Props = { title: string; onClose: () => void; onBack?: () => void; children: ReactNode; footer?: ReactNode; /** Bertukar isi dalam panel yang dah terbuka: tak perlu meluncur masuk semula. */ still?: boolean };
 
 /**
  * Satu komponen, tiga bentuk (diatur oleh CSS):
- * desktop = popup di tengah, tablet = panel dari kanan, telefon = panel dari bawah yang boleh diseret turun.
+ * komputer = popup di tengah, tablet (termasuk melintang) = panel dari kanan, telefon = panel dari bawah yang boleh diseret turun.
  * <dialog> asli menguruskan fokus, Esc dan latar yang tak boleh disentuh.
  */
-export default function Modal({ title, onClose, onBack, children, footer }: Props) {
+export default function Modal({ title, onClose, onBack, children, footer, still }: Props) {
     const ref = useRef<HTMLDialogElement>(null);
     const id = useId();
     const drag = useRef<{ y: number; at: number } | null>(null);
@@ -51,7 +51,7 @@ export default function Modal({ title, onClose, onBack, children, footer }: Prop
     return (
         <dialog
             ref={ref}
-            className="modal"
+            className={still ? 'modal still' : 'modal'}
             aria-labelledby={id}
             onCancel={(e) => { e.preventDefault(); leave(); }}
             onPointerDown={(e) => e.target === ref.current && leave()}

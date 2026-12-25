@@ -19,11 +19,11 @@ final class RefreshSuggestions
     /** @param null|callable(float): void $progress 0.0 - 1.0 */
     public function run(?callable $progress = null): void
     {
-        $txns = BankTransaction::unconfirmed()->orderBy('id')->get()
+        $txns = BankTransaction::undecided()->orderBy('id')->get()
             ->map(fn ($t) => new Txn($t->id, $t->date, $t->description, $t->amount_sen))->all();
         $bills = Invoice::open()->orderBy('id')->get()
             ->map(fn ($i) => new Bill($i->id, $i->number, $i->customer, $i->date, $i->balanceSen()))->all();
-        $settled = Invoice::whereColumn('paid_sen', 'amount_sen')->pluck('number')->all();
+        $settled = Invoice::where('balance_sen', 0)->pluck('number')->all();
         $aliases = PayerAlias::all()->groupBy('payer_key')->map(fn ($g) => $g->pluck('customer')->all())->all();
 
         $total = max(1, count($txns));
@@ -36,14 +36,14 @@ final class RefreshSuggestions
             DB::select('SELECT pg_advisory_xact_lock(?)', [Ledger::LOCK]);
             Pairing::where('status', 'suggested')->delete();
 
-            $confirmed = Pairing::where('status', 'confirmed')->pluck('bank_transaction_id')->flip();
-            $balance = Invoice::open()->get()->mapWithKeys(fn ($i) => [$i->id => $i->balanceSen()]);
+            $waiting = BankTransaction::undecided()->pluck('id')->flip();
+            $balance = Invoice::open()->pluck('balance_sen', 'id');
             $amount = BankTransaction::pluck('amount_sen', 'id');
             $rejected = $this->rejected();
 
             foreach ($proposals as $p) {
                 $open = array_sum(array_map(fn ($id) => $balance[$id] ?? 0, $p->billIds));
-                if (isset($confirmed[$p->txnId])
+                if (! isset($waiting[$p->txnId])
                     || $p->differenceSen !== $amount[$p->txnId] - $open
                     || in_array(implode(',', $p->billIds), $rejected[$p->txnId] ?? [], true)) {
                     continue;

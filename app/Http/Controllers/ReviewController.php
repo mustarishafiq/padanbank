@@ -2,12 +2,15 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Ledger;
 use App\Export\ReconciliationWorkbook;
 use App\Models\AuditLog;
 use App\Models\BankTransaction;
 use App\Models\Import;
 use App\Models\Invoice;
 use App\Models\PayerAlias;
+use App\Support\PaymentFilter;
+use App\Support\SetAsideReason;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -17,26 +20,38 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ReviewController extends Controller
 {
-    private const TABS = ['kuning', 'hijau', 'merah', 'sah'];
+    private const TABS = ['kuning', 'hijau', 'merah', 'sah', 'asing'];
 
     public function index(Request $request): Response
     {
         $tab = in_array($request->query('tab'), self::TABS, true) ? $request->query('tab') : 'kuning';
 
+        $filter = PaymentFilter::from($request);
+        $sort = $request->query('susun') === 'jumlah' ? 'jumlah' : 'tarikh';
+
         return Inertia::render('Review', [
             'tab' => $tab,
+            'filter' => ['q' => $filter->search, 'bulan' => $filter->month ?? '', 'susun' => $sort],
+            'months' => fn () => BankTransaction::selectRaw("DISTINCT to_char(date, 'YYYY-MM') AS month")->orderBy('month')->pluck('month'),
+            'reasons' => fn () => array_map(fn ($r) => ['key' => $r->value, 'label' => $r->label()], SetAsideReason::cases()),
+            'write_off_limit' => Ledger::MAX_WRITE_OFF,
             'counts' => fn () => collect(self::TABS)->mapWithKeys(fn ($t) => [$t => [
-                'count' => $this->tab($t)->count(),
-                'sen' => (int) $this->tab($t)->sum('amount_sen'),
+                'count' => $filter->apply(self::tab($t))->count(),
+                'sen' => (int) $filter->apply(self::tab($t))->sum('amount_sen'),
             ]]),
             'working' => fn () => Import::whereIn('status', ['queued', 'reading', 'matching'])->exists(),
-            'rows' => fn () => $this->tab($tab)
-                ->with(['pairing.invoices', 'pairing.decider:id,name'])
+            'rows' => fn () => $filter->apply(self::tab($tab))
+                ->with(['pairing.invoices', 'pairing.decider:id,name', 'setAsideBy:id,name'])
+                ->when($sort === 'jumlah', fn ($q) => $q->orderByDesc('amount_sen'))
                 ->orderBy('date')->orderBy('id')
                 ->paginate(40)->withQueryString()
                 ->through(fn (BankTransaction $t) => [
                     ...$t->only('id', 'description', 'reference', 'amount_sen'),
                     'date' => self::date($t->date),
+                    'aside' => $t->set_aside_at ? [
+                        'reason' => $t->set_aside_reason->label(), 'note' => $t->set_aside_note,
+                        'by' => $t->setAsideBy->name.', '.$t->set_aside_at->format('d/m/Y H:i'),
+                    ] : null,
                     'pairing' => $t->pairing ? [
                         ...$t->pairing->only('id', 'band', 'score', 'reasons', 'difference_sen', 'status'),
                         'decided' => $t->pairing->decided_at ? $t->pairing->decider->name.', '.$t->pairing->decided_at->format('d/m/Y H:i') : null,
@@ -54,7 +69,7 @@ class ReviewController extends Controller
         return response()->json(Invoice::open()
             ->where(fn ($q) => $q->where('number', 'ilike', $like)->orWhere('customer', 'ilike', $like))
             // Baki paling hampir dengan bayaran di atas.
-            ->orderByRaw('abs(amount_sen - paid_sen - ?)', [$data['sen']])->orderBy('id')
+            ->orderByRaw('abs(balance_sen - ?)', [$data['sen']])->orderBy('id')
             ->limit(20)->get()->map(self::invoice(...)));
     }
 
@@ -75,11 +90,12 @@ class ReviewController extends Controller
         return response()->download(ReconciliationWorkbook::write(), 'padanbank-'.now()->format('Y-m-d').'.xlsx')->deleteFileAfterSend();
     }
 
-    private function tab(string $tab): Builder
+    public static function tab(string $tab): Builder
     {
         return match ($tab) {
             'sah' => BankTransaction::whereHas('pairing', fn ($p) => $p->where('status', 'confirmed')),
-            'merah' => BankTransaction::whereDoesntHave('pairing'),
+            'asing' => BankTransaction::whereNotNull('set_aside_at'),
+            'merah' => BankTransaction::whereNull('set_aside_at')->whereDoesntHave('pairing'),
             default => BankTransaction::whereHas('pairing', fn ($p) => $p->where(['status' => 'suggested', 'band' => $tab])),
         };
     }
@@ -88,7 +104,7 @@ class ReviewController extends Controller
     {
         return [
             ...$i->only('id', 'number', 'customer', 'amount_sen'), 'date' => self::date($i->date),
-            'balance_sen' => $i->balanceSen(), 'allocated_sen' => (int) ($i->pivot->allocated_sen ?? 0),
+            'balance_sen' => $i->balanceSen(), 'allocated_sen' => (int) ($i->pivot->allocated_sen ?? 0), 'written_off_sen' => (int) ($i->pivot->written_off_sen ?? 0),
         ];
     }
 

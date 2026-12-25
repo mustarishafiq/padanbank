@@ -8,7 +8,7 @@ export default function Ring({ score, state, size = 52 }: { score: number | null
                 <circle cx="26" cy="26" r="22" className="track" />
                 {score !== null && state !== 'merah' && <circle cx="26" cy="26" r="22" className="arc" pathLength={100} style={{ strokeDashoffset: 100 - (state === 'sah' ? 100 : score) }} />}
             </svg>
-            {state === 'sah' ? <Icon name="check" size={size * 0.44} /> : <b>{score ?? '?'}</b>}
+            {state === 'sah' || state === 'asing' ? <Icon name={state === 'sah' ? 'check' : 'aside'} size={size * 0.44} /> : <b>{score ?? '?'}</b>}
         </span>
     );
 }

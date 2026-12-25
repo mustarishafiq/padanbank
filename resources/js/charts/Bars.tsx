@@ -13,7 +13,7 @@ export default function Bars({ title, note, name, bars }: { title: string; note:
                     <li key={b.label} title={`${b.label}: ${rm(b.sen)}`}>
                         <span className="bar-name">{b.label}{b.detail && <small>{b.detail}</small>}</span>
                         <span className="bar-line">
-                            <span className={`bar shade${b.shade ?? 3}`} style={{ width: `calc((100% - 5rem) * ${b.sen / max})`, transitionDelay: `${i * 70}ms` }} />
+                            <span className={`bar shade${b.shade ?? 3}`} style={{ width: `calc((100% - 5rem) * ${b.sen / max})`, marginRight: b.sen ? 0 : '-0.5rem', transitionDelay: `${i * 70}ms` }} />
                             <b>{rmShort(b.sen)}</b>
                         </span>
                     </li>

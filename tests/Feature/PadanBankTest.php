@@ -194,6 +194,84 @@ class PadanBankTest extends TestCase
         $this->get('/export')->assertOk();
     }
 
+    public function test_set_aside_payment_leaves_the_queue_and_can_return(): void
+    {
+        $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
+        $this->bank('05/10/2026,IBG INV1001,500.00');
+        $txn = BankTransaction::first();
+        $this->post("/bayaran/{$txn->id}/asingkan", ['sebab' => 'tak wujud'])->assertSessionHasErrors('sebab');
+        $this->post("/bayaran/{$txn->id}/asingkan", ['sebab' => 'pindahan', 'nota' => 'Dari akaun simpanan'])->assertSessionHas('notice');
+
+        $this->assertSame(0, Pairing::count());
+        $this->get('/semakan?tab=asing')->assertInertia(fn ($p) => $p->where('counts.asing.count', 1)->where('counts.merah.count', 0)->where('rows.data.0.aside.note', 'Dari akaun simpanan'));
+        $this->get('/')->assertInertia(fn ($p) => $p->where('aside.sen', 50000)->where('flow.merah.sen', 0));
+        $this->from('/')->post("/bayaran/{$txn->id}/padan", ['invoices' => [Invoice::first()->id]])->assertSessionHas('problem');
+        $this->from('/')->post("/bayaran/{$txn->id}/asingkan", ['sebab' => 'lain'])->assertSessionHas('problem');
+
+        $this->post("/bayaran/{$txn->id}/kembalikan")->assertSessionHas('notice');
+        $this->assertSame('hijau', Pairing::sole()->band);
+    }
+
+    public function test_confirmed_payment_cannot_be_set_aside(): void
+    {
+        $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
+        $this->bank('05/10/2026,IBG INV1001,500.00');
+        $this->post('/padanan/'.Pairing::first()->id.'/sahkan');
+        $this->from('/')->post('/bayaran/'.BankTransaction::first()->id.'/asingkan', ['sebab' => 'lain'])->assertSessionHas('problem');
+        $this->assertNull(BankTransaction::first()->set_aside_at);
+    }
+
+    public function test_small_shortfall_can_be_closed_and_undone(): void
+    {
+        $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
+        $this->bank('05/10/2026,IBG INV1001,499.00');
+        $id = Pairing::first()->id;
+        $this->post("/padanan/{$id}/sahkan", ['tutup_baki' => true])->assertSessionHas('notice');
+
+        $invoice = Invoice::first();
+        $this->assertSame([49900, 100, 0], [$invoice->paid_sen, $invoice->written_off_sen, $invoice->balance_sen]);
+        $this->get('/')->assertInertia(fn ($p) => $p->where('invoices.balance', 0)->where('invoices.open', 0)->where('collection.1.balance', 0));
+
+        $this->post("/padanan/{$id}/batal");
+        $this->assertSame(50000, $invoice->refresh()->balance_sen);
+        $this->assertSame(0, $invoice->written_off_sen);
+    }
+
+    public function test_balance_can_be_closed_after_confirming(): void
+    {
+        $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
+        $this->bank('05/10/2026,IBG INV1001,498.00');
+        $id = Pairing::first()->id;
+        $this->post("/padanan/{$id}/sahkan");
+        $this->assertSame(200, Invoice::first()->balance_sen);
+        $this->post("/padanan/{$id}/tutup-baki")->assertSessionHas('notice');
+        $this->assertSame(0, Invoice::first()->balance_sen);
+        $this->from('/')->post("/padanan/{$id}/tutup-baki")->assertSessionHas('problem');
+        $this->assertSame(200, Invoice::first()->written_off_sen);
+    }
+
+    public function test_real_debt_cannot_be_closed_and_nothing_is_half_saved(): void
+    {
+        $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
+        $this->bank('05/10/2026,IBG KEDAI MAJU INV1001,497.99');
+        $this->from('/')->post('/padanan/'.Pairing::first()->id.'/sahkan', ['tutup_baki' => true])->assertSessionHas('problem');
+        $this->assertSame(0, Invoice::first()->paid_sen);
+        $this->assertSame('suggested', Pairing::sole()->status);
+    }
+
+    public function test_search_and_month_narrow_the_list_counts_and_bulk_confirm(): void
+    {
+        $this->invoices('INV-1001,Kedai Maju,01/09/2026,500.00', 'INV-1002,Kedai Lama,01/10/2026,1300.00');
+        $this->bank('05/09/2026,IBG INV1001,500.00', '05/10/2026,IBG INV1002,1300.00');
+        foreach (['q=lama' => 1, 'q=inv-1001' => 1, 'q=1%2C300' => 1, 'q=ibg' => 2, 'q=%25' => 0, 'bulan=2026-09' => 1, 'q[]=x' => 2, 'bulan=2026-99' => 2] as $query => $count) {
+            $this->get("/semakan?tab=hijau&{$query}")->assertInertia(fn ($p) => $p->where('counts.hijau.count', $count)->has('rows.data', $count));
+        }
+        $this->get('/semakan?tab=hijau&susun=jumlah')->assertInertia(fn ($p) => $p->where('rows.data.0.amount_sen', 130000));
+
+        $this->post('/padanan/sahkan-hijau', ['q' => 'lama']);
+        $this->assertSame([50000, 0], Invoice::orderBy('id')->pluck('balance_sen')->all());
+    }
+
     public function test_dashboard_works_before_any_upload(): void
     {
         $this->actingAs($this->user)->get('/')->assertOk()->assertInertia(fn ($page) => $page->component('Dashboard')->where('months', [])->where('incoming.rows', []));
@@ -209,11 +287,11 @@ class PadanBankTest extends TestCase
             ->where('flow.sah', ['count' => 1, 'sen' => 20000])
             ->where('flow.merah', ['count' => 2, 'sen' => 10000])
             ->has('incoming.rows', 5)->where('incoming.rows.1.sah', 0)
-            ->where('collection.2', ['date' => '2026-09-05', 'billed' => 58000, 'paid' => 20000])
+            ->where('collection.2', ['date' => '2026-09-05', 'billed' => 58000, 'paid' => 20000, 'balance' => 38000])
             ->where('aging.as_of', '2026-10-02')
             ->where('aging.buckets.1.sen', 30000)->where('aging.buckets.3.sen', 8000)
             ->where('debtors.0', ['customer' => 'Kedai Maju', 'sen' => 30000, 'count' => 1])
-            ->where('invoices', ['billed' => 58000, 'paid' => 20000, 'open' => 2, 'days_to_pay' => 4]));
+            ->where('invoices', ['billed' => 58000, 'paid' => 20000, 'balance' => 38000, 'open' => 2, 'days_to_pay' => 4]));
 
         $this->get('/?bulan=2026-09')->assertInertia(fn ($page) => $page
             ->where('flow.merah.sen', 7000)->where('invoices.billed', 50000));

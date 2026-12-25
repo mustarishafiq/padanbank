@@ -37,7 +37,7 @@ Money flows from the total into each status, drawn as fine lines like the engrav
 
 ### Review
 
-One row per payment: the bank line on the left, the suggested invoice on the right, and the score between them.
+One row per payment: the bank line on the left, the suggested invoice on the right, and the score between them. Search by name, invoice or amount, and narrow by month. Bulk confirm only touches the payments that match the current filter.
 
 ![Review list](docs/screenshots/review.png)
 
@@ -53,9 +53,21 @@ Open invoices are listed with the closest balance first. The bar shows how much 
 
 ![Invoice picker](docs/screenshots/pick-invoice.png)
 
+### Close a small difference
+
+A customer pays RM3,427.81 for an RM3,429.81 invoice because the bank took a fee. Up to RM2.00 can be closed in one tick. Anything larger stays open as debt.
+
+![Close a small balance](docs/screenshots/close-balance.png)
+
+### Set aside money that is not for an invoice
+
+Transfers between own accounts, supplier refunds, interest and deposits leave the queue with a reason and an optional note. They can be brought back at any time.
+
+![Set aside a payment](docs/screenshots/set-aside.png)
+
 ### Phone and tablet
 
-Works from 320px wide. The same dialog is a popup on desktop, a side panel on tablet, and a bottom panel on phone that can be dragged down to close.
+Works from 320px wide. The same dialog is a popup on desktop, a side panel on tablet (landscape included), and a bottom panel on phone that can be dragged down to close.
 
 | Phone dashboard | Phone review | Phone panel |
 |---|---|---|
@@ -191,19 +203,18 @@ php artisan test
 php artisan padan:benchmark
 ```
 
-41 tests cover matching rules, CSV parsing, money handling, part payments, undo, stale decisions, dashboard sums and Excel formula injection. One test fails the build if accuracy drops. CI also runs type checks, the frontend build and code style.
+47 tests cover matching rules, CSV parsing, money handling, part payments, small write-offs, set-aside payments, search, undo, stale decisions, dashboard sums and Excel formula injection. One test fails the build if accuracy drops. CI also runs type checks, the frontend build and code style.
 
-Two users claiming the same invoices at the same moment was checked by hand against a running server: 8 rounds, one winner each time, no double payment. That check is not part of CI.
+Two users claiming the same invoices at the same moment was checked by hand against a running server: 8 rounds, one winner each time, no double payment. The same was done with one person confirming a payment while another set it aside. That check is not part of CI.
 
 ## Known limits
 
 - CSV only, and one company per installation.
 - The two lists refresh by polling, not WebSocket.
-- A payment that belongs to no invoice cannot be set aside yet.
 - `openspout` has an advisory about *reading* crafted files. This app only writes with it. The fixed release needs PHP 8.4.
 
 ## Next
 
-- Set aside payments that are not for an invoice.
+- Put a demo online, with uploads limited and data reset every night.
 - Read Excel files and specific bank formats.
 - Try a small machine learning model, and keep it only if it beats the rules on the same benchmark.

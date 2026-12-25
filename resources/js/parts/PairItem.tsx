@@ -6,7 +6,7 @@ import type { Row } from '../types';
 import Icon from './Icon';
 import Ring from './Ring';
 
-export const stateOf = (row: Row) => (!row.pairing ? 'merah' : row.pairing.status === 'confirmed' ? 'sah' : row.pairing.band!);
+export const stateOf = (row: Row) => (row.aside ? 'asing' : !row.pairing ? 'merah' : row.pairing.status === 'confirmed' ? 'sah' : row.pairing.band!);
 
 export default function PairItem({ row, onOpen }: { row: Row; onOpen: () => void }) {
     const [busy, setBusy] = useState(false);
@@ -26,7 +26,12 @@ export default function PairItem({ row, onOpen }: { row: Row; onOpen: () => void
                 </div>
                 <Ring score={p?.score ?? (state === 'sah' ? 100 : null)} state={busy ? 'sah' : state} />
                 <div className="to">
-                    {p ? (
+                    {row.aside ? (
+                        <>
+                            <p className="title">{row.aside.reason}</p>
+                            {row.aside.note && <p className="meta">{row.aside.note}</p>}
+                        </>
+                    ) : p ? (
                         <>
                             <p className="title">{p.invoices[0].customer}</p>
                             <p className="meta">
