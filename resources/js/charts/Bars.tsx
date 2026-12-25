@@ -1,0 +1,24 @@
+import { rm, rmShort } from '../money';
+import ChartCard from './ChartCard';
+
+type Bar = { label: string; sen: number; detail?: string; shade?: number };
+
+/** Bar mendatar dengan nilai di hujung. Nilai tepat ada dalam jadual. */
+export default function Bars({ title, note, name, bars }: { title: string; note: string; name: string; bars: Bar[] }) {
+    const max = Math.max(1, ...bars.map((b) => b.sen));
+    return (
+        <ChartCard title={title} note={note} head={[name, 'Baki']} rows={bars.some((b) => b.sen > 0) ? bars.map((b) => [b.label, rm(b.sen)]) : []}>
+            <ul className="bars">
+                {bars.map((b, i) => (
+                    <li key={b.label} title={`${b.label}: ${rm(b.sen)}`}>
+                        <span className="bar-name">{b.label}{b.detail && <small>{b.detail}</small>}</span>
+                        <span className="bar-line">
+                            <span className={`bar shade${b.shade ?? 3}`} style={{ width: `calc((100% - 5rem) * ${b.sen / max})`, transitionDelay: `${i * 70}ms` }} />
+                            <b>{rmShort(b.sen)}</b>
+                        </span>
+                    </li>
+                ))}
+            </ul>
+        </ChartCard>
+    );
+}

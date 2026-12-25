@@ -1,0 +1,45 @@
+export type Invoice = {
+    id: number;
+    number: string;
+    customer: string;
+    date: string;
+    amount_sen: number;
+    balance_sen: number;
+    allocated_sen: number;
+};
+
+export type Pairing = {
+    id: number;
+    band: 'hijau' | 'kuning' | null;
+    score: number | null;
+    reasons: { label: string; points: number }[];
+    difference_sen: number;
+    status: 'suggested' | 'confirmed';
+    decided: string | null;
+    invoices: Invoice[];
+};
+
+export type Row = {
+    id: number;
+    date: string;
+    description: string;
+    reference: string;
+    amount_sen: number;
+    pairing: Pairing | null;
+};
+
+export type Tab = 'kuning' | 'hijau' | 'merah' | 'sah';
+
+export type Page<T> = { data: T[]; current_page: number; last_page: number; total: number; prev_page_url: string | null; next_page_url: string | null };
+
+export type Shared = {
+    user: { id: number; name: string } | null;
+    flash: { id: string; notice: string | null; problem: string | null } | null;
+};
+
+export const statuses: { key: Tab; label: string }[] = [
+    { key: 'sah', label: 'Disahkan' },
+    { key: 'hijau', label: 'Pasti' },
+    { key: 'kuning', label: 'Perlu semak' },
+    { key: 'merah', label: 'Tiada padanan' },
+];

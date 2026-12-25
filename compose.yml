@@ -1,0 +1,27 @@
+# Demo sahaja: akaun dan kata laluan di sini diketahui umum.
+services:
+  app:
+    build: .
+    image: padanbank
+    ports: ["127.0.0.1:8000:8000"]
+    environment: &env
+      APP_ENV: local
+      APP_URL: http://localhost:8000
+      DB_HOST: db
+      SETUP: "1"
+    volumes: ["uploads:/app/storage/app"]
+    depends_on: { db: { condition: service_healthy } }
+    healthcheck: { test: ["CMD", "curl", "-fsS", "http://localhost:8000/up"], interval: 3s, retries: 20 }
+  worker:
+    image: padanbank
+    command: php artisan queue:work --sleep=1
+    environment: { <<: *env, SETUP: "0" }
+    volumes: ["uploads:/app/storage/app"]
+    healthcheck: { disable: true }
+    depends_on: { app: { condition: service_healthy } }
+  db:
+    image: postgres:16-alpine
+    environment: { POSTGRES_DB: padanbank, POSTGRES_USER: padanbank, POSTGRES_PASSWORD: padanbank }
+    volumes: ["db:/var/lib/postgresql/data"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U padanbank"], interval: 2s, retries: 20 }
+volumes: { db: {}, uploads: {} }

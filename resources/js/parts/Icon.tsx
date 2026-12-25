@@ -1,0 +1,26 @@
+const paths = {
+    home: 'M4 19V9m5.300 10V5m5.400 14v-7M20 19V8',
+    review: 'M9 7a5 5 0 1 0 0 10m6-10a5 5 0 1 1 0 10M8 12h8',
+    upload: 'M12 15V4m0 0L7.500 8.500M12 4l4.500 4.500M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3',
+    names: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7Zm-6 9a6 6 0 0 1 12 0M16 5h5m-5 4h5m-3 4h3',
+    history: 'M4 12a8 8 0 1 0 2.500-5.800L4 8.500M4 4v4.500h4.500M12 8v4.500l3 1.800',
+    out: 'M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l-4 4 4 4m-4-4h9',
+    close: 'M6 6l12 12M18 6 6 18',
+    back: 'M14.500 6l-6 6 6 6',
+    next: 'M9.500 6l6 6-6 6',
+    check: 'M5 12.500l4.500 4.500L19 7.500',
+    file: 'M7 3h7l4 4v14H7a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Zm7 0v4h4M9.500 12h5m-5 4h5',
+    download: 'M12 4v11m0 0 4.500-4.500M12 15l-4.500-4.500M4 20h16',
+    link: 'M10 14a4 4 0 0 0 5.700 0l2.600-2.600a4 4 0 0 0-5.700-5.700L11.500 6.800M14 10a4 4 0 0 0-5.700 0l-2.600 2.600a4 4 0 0 0 5.700 5.700l1.100-1.100',
+    undo: 'M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-3',
+} as const;
+
+export type IconName = keyof typeof paths;
+
+export default function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
+    return (
+        <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d={paths[name]} />
+        </svg>
+    );
+}

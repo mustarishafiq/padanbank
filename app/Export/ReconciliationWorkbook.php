@@ -1,0 +1,77 @@
+<?php
+
+namespace App\Export;
+
+use App\Models\BankTransaction;
+use App\Models\Invoice;
+use App\Models\Pairing;
+use DateTimeImmutable;
+use OpenSpout\Common\Entity\Cell;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Common\Entity\Style\Style;
+use OpenSpout\Writer\XLSX\Writer;
+
+final class ReconciliationWorkbook
+{
+    /** @return string laluan fail sementara */
+    public static function write(): string
+    {
+        $path = tempnam(sys_get_temp_dir(), 'padan');
+        $writer = new Writer;
+        $writer->openToFile($path);
+
+        $sheet = $writer->getCurrentSheet();
+        $sheet->setName('Disahkan');
+        self::row($writer, ['Tarikh bayaran', 'Keterangan bank', 'Rujukan bank', 'Bayaran (RM)', 'No invois', 'Pelanggan', 'Diagih (RM)', 'Lebih atau kurang (RM)', 'Disahkan oleh', 'Masa']);
+        foreach (Pairing::where('status', 'confirmed')->with(['transaction', 'invoices', 'decider'])->orderBy('id')->lazy() as $p) {
+            foreach ($p->invoices as $n => $i) {
+                // Jumlah bayaran hanya pada baris pertama, supaya SUM lajur itu tak terkira dua kali.
+                self::row($writer, [
+                    self::date($p->transaction->date), $p->transaction->description, $p->transaction->reference,
+                    $n === 0 ? self::ringgit($p->transaction->amount_sen) : null, $i->number, $i->customer, self::ringgit($i->pivot->allocated_sen),
+                    $n === 0 ? self::ringgit($p->difference_sen) : null, $p->decider->name, $p->decided_at->format('d/m/Y H:i'),
+                ]);
+            }
+        }
+
+        $writer->addNewSheetAndMakeItCurrent()->setName('Bayaran belum sah');
+        self::row($writer, ['Tarikh', 'Keterangan bank', 'Rujukan bank', 'Bayaran (RM)', 'Cadangan', 'Markah']);
+        foreach (BankTransaction::unconfirmed()->with('pairing.invoices')->orderBy('id')->lazy() as $t) {
+            self::row($writer, [self::date($t->date), $t->description, $t->reference, self::ringgit($t->amount_sen),
+                $t->pairing?->invoices->pluck('number')->implode(', ') ?? 'Tiada', $t->pairing?->score]);
+        }
+
+        $writer->addNewSheetAndMakeItCurrent()->setName('Invois belum selesai');
+        self::row($writer, ['No invois', 'Pelanggan', 'Tarikh', 'Jumlah (RM)', 'Dah dibayar (RM)', 'Baki (RM)']);
+        foreach (Invoice::open()->orderBy('id')->lazy() as $i) {
+            self::row($writer, [$i->number, $i->customer, self::date($i->date), self::ringgit($i->amount_sen), self::ringgit($i->paid_sen), self::ringgit($i->balanceSen())]);
+        }
+
+        $writer->close();
+
+        return $path;
+    }
+
+    private static function row(Writer $writer, array $values): void
+    {
+        $cells = array_map(fn ($v) => match (true) {
+            // Keterangan bank ditulis oleh orang luar. StringCell memastikan "=HYPERLINK(...)" kekal teks, bukan formula.
+            is_string($v) => new Cell\StringCell($v),
+            $v instanceof DateTimeImmutable => new Cell\DateTimeCell($v, (new Style)->withFormat('dd/mm/yyyy')),
+            is_float($v) => new Cell\NumericCell($v, (new Style)->withFormat('#,##0.00')),
+            default => Cell::fromValue($v),
+        }, $values);
+        $writer->addRow(new Row($cells));
+    }
+
+    private static function date(string $date): DateTimeImmutable
+    {
+        return new DateTimeImmutable($date);
+    }
+
+    /** Untuk paparan Excel sahaja. Semua kiraan dah dibuat dalam sen. */
+    private static function ringgit(int $sen): float
+    {
+        return $sen / 100;
+    }
+}

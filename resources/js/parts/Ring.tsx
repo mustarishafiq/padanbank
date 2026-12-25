@@ -1,0 +1,14 @@
+import Icon from './Icon';
+
+/** Markah sebagai lengkung. Tanda semak bila disahkan, garis putus bila tiada calon. */
+export default function Ring({ score, state, size = 52 }: { score: number | null; state: string; size?: number }) {
+    return (
+        <span className={`ring ${state}`} style={{ width: size, height: size }}>
+            <svg viewBox="0 0 52 52" aria-hidden="true">
+                <circle cx="26" cy="26" r="22" className="track" />
+                {score !== null && state !== 'merah' && <circle cx="26" cy="26" r="22" className="arc" pathLength={100} style={{ strokeDashoffset: 100 - (state === 'sah' ? 100 : score) }} />}
+            </svg>
+            {state === 'sah' ? <Icon name="check" size={size * 0.44} /> : <b>{score ?? '?'}</b>}
+        </span>
+    );
+}
