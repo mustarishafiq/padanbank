@@ -34,6 +34,9 @@ a { color: inherit; }
 b, strong { font-weight: 650; }
 :focus-visible { outline: 3px solid #3f8cff; outline-offset: 2px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.count-up { display: inline-grid; }
+.count-up > * { grid-area: 1 / 1; }
+.count-up .hold { opacity: 0; }
 .lead { max-width: 62ch; color: var(--soft); }
 .none { position: relative; display: grid; justify-items: center; gap: 1rem; padding: 3.5rem 1rem; overflow: hidden; border-radius: 1.5rem; background: #e0ebec; text-align: center; text-wrap: balance; }
 .none > :not(.rosette) { position: relative; max-width: 26rem; }
@@ -348,7 +351,7 @@ fieldset.choices { min-width: 0; margin: 0; padding: 0; border: 0; }
     .hero-text { padding: 2rem 2rem 0; }
     .hero:has(.flow) .hero-text { padding-bottom: 1rem; }
     .flow { display: grid; grid-template-columns: minmax(0, 1fr) 10.5rem; height: 21rem; }
-    .flow-art { height: 100%; margin: 0; }
+    .flow-art { height: 100%; margin: 0; clip-path: inset(-2rem 0 -2rem -2rem); }
     .flow ul { grid-template-columns: 1fr; grid-template-rows: repeat(4, 1fr); padding: 0; }
     .flow li a { justify-items: start; align-content: center; padding: 0 0.75rem; text-align: left; }
     .flow .label { display: flex; align-items: center; min-height: 0; font-size: 0.875rem; }
@@ -420,7 +423,7 @@ fieldset.choices { min-width: 0; margin: 0; padding: 0; border: 0; }
 
 /* Ruang cukup untuk angka besar di sebelah aliran, dan carta dua lajur */
 @media (min-width: 78rem) {
-    .hero:has(.flow) { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+    .hero:has(.flow) { display: grid; grid-template-columns: minmax(26rem, auto) minmax(0, 1fr); }
     .hero:has(.flow) .hero-text { align-content: center; padding: 2.5rem 1.5rem 2.5rem 2.5rem; }
     .hero:has(.flow) .hero-text p:not(.figure) { max-width: 22rem; }
     .tabs a { grid-template-columns: auto auto; justify-content: center; align-items: center; gap: 0.625rem; }

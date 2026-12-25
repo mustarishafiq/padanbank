@@ -14,5 +14,11 @@ export default function CountUp({ value, format }: { value: number; format: (n: 
         return () => run.stop();
     }, [value, still]);
 
-    return <><span ref={ref} aria-hidden="true">{format(0)}</span><span className="sr">{format(value)}</span></>;
+    // Nilai akhir memegang lebar sejak mula, supaya susun atur di sebelahnya tak bergerak semasa nombor berlari.
+    return (
+        <span className="count-up">
+            <span ref={ref} aria-hidden="true">{format(0)}</span>
+            <span className="hold">{format(value)}</span>
+        </span>
+    );
 }

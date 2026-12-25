@@ -194,6 +194,17 @@ class PadanBankTest extends TestCase
         $this->get('/export')->assertOk();
     }
 
+    public function test_open_suggestion_survives_another_decision(): void
+    {
+        $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00', 'INV-1002,Bakeri Seri,01/10/2026,700.00');
+        $this->bank('05/10/2026,IBG INV1001,500.00', '05/10/2026,IBG INV1002,700.00');
+        [$first, $second] = Pairing::orderBy('bank_transaction_id')->pluck('id')->all();
+        $this->post("/padanan/{$first}/sahkan")->assertSessionHas('notice');
+        // Butiran kedua dah dibuka sebelum enjin berjalan semula.
+        $this->post("/padanan/{$second}/sahkan")->assertSessionHas('notice');
+        $this->assertSame(2, Pairing::where('status', 'confirmed')->count());
+    }
+
     public function test_set_aside_payment_leaves_the_queue_and_can_return(): void
     {
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');

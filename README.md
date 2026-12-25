@@ -203,7 +203,7 @@ php artisan test
 php artisan padan:benchmark
 ```
 
-47 tests cover matching rules, CSV parsing, money handling, part payments, small write-offs, set-aside payments, search, undo, stale decisions, dashboard sums and Excel formula injection. One test fails the build if accuracy drops. CI also runs type checks, the frontend build and code style.
+48 tests cover matching rules, CSV parsing, money handling, part payments, small write-offs, set-aside payments, search, undo, stale decisions, dashboard sums and Excel formula injection. One test fails the build if accuracy drops. CI also runs type checks, the frontend build and code style.
 
 Two users claiming the same invoices at the same moment was checked by hand against a running server: 8 rounds, one winner each time, no double payment. The same was done with one person confirming a payment while another set it aside. That check is not part of CI.
 

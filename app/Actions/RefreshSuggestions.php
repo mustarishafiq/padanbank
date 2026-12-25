@@ -11,7 +11,8 @@ use App\Models\Pairing;
 use App\Models\PayerAlias;
 use Illuminate\Support\Facades\DB;
 
-/** Jalankan enjin pada semua yang belum diputuskan, dan gantikan cadangan lama. */
+/** Jalankan enjin pada semua yang belum diputuskan, dan kemas kini cadangan. Cadangan yang sama kekal dengan id
+ * yang sama, supaya butiran yang sedang dibuka pengguna tak jadi lapuk setiap kali orang lain mengesahkan sesuatu. */
 final class RefreshSuggestions
 {
     public function __construct(private readonly MatchingEngine $engine) {}
@@ -34,26 +35,45 @@ final class RefreshSuggestions
             // Enjin berjalan tanpa kunci. Sebelum menulis, tahan keputusan baru sekejap dan
             // buang cadangan yang dah lapuk sementara enjin berjalan.
             DB::select('SELECT pg_advisory_xact_lock(?)', [Ledger::LOCK]);
-            Pairing::where('status', 'suggested')->delete();
 
             $waiting = BankTransaction::undecided()->pluck('id')->flip();
             $balance = Invoice::open()->pluck('balance_sen', 'id');
             $amount = BankTransaction::pluck('amount_sen', 'id');
             $rejected = $this->rejected();
 
-            foreach ($proposals as $p) {
+            $old = Pairing::where('status', 'suggested')->with('invoices:id')->get()->toBase()
+                ->keyBy(fn ($p) => self::key($p->bank_transaction_id, $p->invoices->pluck('id')->all(), $p->difference_sen));
+
+            $fresh = array_filter($proposals, function ($p) use ($waiting, $balance, $amount, $rejected) {
                 $open = array_sum(array_map(fn ($id) => $balance[$id] ?? 0, $p->billIds));
-                if (! isset($waiting[$p->txnId])
-                    || $p->differenceSen !== $amount[$p->txnId] - $open
-                    || in_array(implode(',', $p->billIds), $rejected[$p->txnId] ?? [], true)) {
+
+                return isset($waiting[$p->txnId])
+                    && $p->differenceSen === $amount[$p->txnId] - $open
+                    && ! in_array(implode(',', $p->billIds), $rejected[$p->txnId] ?? [], true);
+            });
+            $keys = array_map(fn ($p) => self::key($p->txnId, $p->billIds, $p->differenceSen), $fresh);
+            Pairing::whereKey($old->except($keys)->pluck('id'))->delete();
+
+            foreach ($fresh as $i => $p) {
+                $now = ['band' => $p->band->value, 'score' => $p->score, 'reasons' => $p->reasons];
+                if ($same = $old->get($keys[$i])) {
+                    $same->update($now);
+
                     continue;
                 }
                 Pairing::create([
-                    'bank_transaction_id' => $p->txnId, 'status' => 'suggested', 'band' => $p->band->value,
-                    'score' => $p->score, 'reasons' => $p->reasons, 'difference_sen' => $p->differenceSen,
+                    ...$now, 'bank_transaction_id' => $p->txnId, 'status' => 'suggested', 'difference_sen' => $p->differenceSen,
                 ])->invoices()->attach($p->billIds);
             }
         });
+    }
+
+    /** @param list<int> $billIds */
+    private static function key(int $txnId, array $billIds, int $differenceSen): string
+    {
+        sort($billIds);
+
+        return $txnId.':'.implode(',', $billIds).':'.$differenceSen;
     }
 
     /** @return array<int, list<string>> */
