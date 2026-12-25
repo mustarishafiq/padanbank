@@ -22,7 +22,7 @@ final class RefreshSuggestions
     {
         $txns = BankTransaction::undecided()->orderBy('id')->get()
             ->map(fn ($t) => new Txn($t->id, $t->date, $t->description, $t->amount_sen))->all();
-        $bills = Invoice::open()->orderBy('id')->get()
+        $bills = Invoice::available()->orderBy('id')->get()
             ->map(fn ($i) => new Bill($i->id, $i->number, $i->customer, $i->date, $i->balanceSen()))->all();
         $settled = Invoice::where('balance_sen', 0)->pluck('number')->all();
         $aliases = PayerAlias::all()->groupBy('payer_key')->map(fn ($g) => $g->pluck('customer')->all())->all();
@@ -37,7 +37,7 @@ final class RefreshSuggestions
             DB::select('SELECT pg_advisory_xact_lock(?)', [Ledger::LOCK]);
 
             $waiting = BankTransaction::undecided()->pluck('id')->flip();
-            $balance = Invoice::open()->pluck('balance_sen', 'id');
+            $balance = Invoice::available()->pluck('balance_sen', 'id');
             $amount = BankTransaction::pluck('amount_sen', 'id');
             $rejected = $this->rejected();
 

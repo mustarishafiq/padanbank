@@ -8,48 +8,17 @@ use App\Demo\DemoDataset;
 use App\Export\ReconciliationWorkbook;
 use App\Models\AuditLog;
 use App\Models\BankTransaction;
-use App\Models\Import;
 use App\Models\Invoice;
 use App\Models\Pairing;
 use App\Models\PayerAlias;
-use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
-use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 use ZipArchive;
 
 class PadanBankTest extends TestCase
 {
-    use RefreshDatabase;
-
-    private User $user;
-
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->withoutVite();
-        Storage::fake('local');
-        $this->user = User::factory()->create();
-    }
-
-    private function upload(string $kind, string $csv): Import
-    {
-        $this->actingAs($this->user)->post('/muat-naik', ['kind' => $kind, 'file' => UploadedFile::fake()->createWithContent('fail.csv', $csv)])
-            ->assertSessionHasNoErrors()->assertRedirect('/muat-naik');
-
-        return Import::latest('id')->first();
-    }
-
-    private function invoices(string ...$rows): Import
-    {
-        return $this->upload('invoice', "No Invois,Pelanggan,Tarikh,Jumlah\n".implode("\n", $rows));
-    }
-
-    private function bank(string ...$rows): Import
-    {
-        return $this->upload('bank', "Tarikh,Keterangan,Kredit\n".implode("\n", $rows));
-    }
+    use RefreshDatabase, UploadsFiles;
 
     public function test_guest_is_sent_to_login(): void
     {

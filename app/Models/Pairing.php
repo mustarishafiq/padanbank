@@ -10,7 +10,7 @@ class Pairing extends Model
 {
     protected $guarded = [];
 
-    protected $casts = ['reasons' => 'array', 'decided_at' => 'datetime'];
+    protected $casts = ['reasons' => 'array', 'decided_at' => 'datetime', 'requested_at' => 'datetime', 'close_balance' => 'boolean'];
 
     public function transaction(): BelongsTo
     {
@@ -20,6 +20,11 @@ class Pairing extends Model
     public function invoices(): BelongsToMany
     {
         return $this->belongsToMany(Invoice::class)->withPivot('allocated_sen', 'written_off_sen')->orderBy('invoices.id');
+    }
+
+    public function requester(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'requested_by');
     }
 
     public function decider(): BelongsTo

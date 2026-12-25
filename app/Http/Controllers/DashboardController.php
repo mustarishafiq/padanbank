@@ -11,13 +11,13 @@ use Inertia\Response;
 /** Angka untuk halaman Ringkasan. Semua jumlah dikira oleh PostgreSQL dalam sen. */
 class DashboardController extends Controller
 {
-    private const STATUSES = ['sah', 'hijau', 'kuning', 'merah'];
+    private const STATUSES = ['sah', 'hijau', 'tunggu', 'kuning', 'merah'];
 
     /** Setiap bayaran dengan satu status semasa. */
     private const PAYMENTS = "
-        SELECT t.date, t.amount_sen, CASE WHEN p.status = 'confirmed' THEN 'sah' ELSE COALESCE(p.band, 'merah') END AS status
+        SELECT t.date, t.amount_sen, CASE WHEN p.status = 'confirmed' THEN 'sah' WHEN p.status = 'pending' THEN 'tunggu' ELSE COALESCE(p.band, 'merah') END AS status
         FROM bank_transactions t
-        LEFT JOIN pairings p ON p.bank_transaction_id = t.id AND p.status IN ('suggested', 'confirmed')
+        LEFT JOIN pairings p ON p.bank_transaction_id = t.id AND p.status IN ('suggested', 'pending', 'confirmed')
         WHERE t.set_aside_at IS NULL AND t.date BETWEEN :from AND :to";
 
     public function __invoke(Request $request): Response

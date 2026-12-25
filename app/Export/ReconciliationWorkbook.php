@@ -22,14 +22,14 @@ final class ReconciliationWorkbook
 
         $sheet = $writer->getCurrentSheet();
         $sheet->setName('Disahkan');
-        self::row($writer, ['Tarikh bayaran', 'Keterangan bank', 'Rujukan bank', 'Bayaran (RM)', 'No invois', 'Pelanggan', 'Diagih (RM)', 'Ditutup sebagai beza kecil (RM)', 'Lebih atau kurang (RM)', 'Disahkan oleh', 'Masa']);
-        foreach (Pairing::where('status', 'confirmed')->with(['transaction', 'invoices', 'decider'])->orderBy('id')->lazy() as $p) {
+        self::row($writer, ['Tarikh bayaran', 'Keterangan bank', 'Rujukan bank', 'Bayaran (RM)', 'No invois', 'Pelanggan', 'Diagih (RM)', 'Ditutup sebagai beza kecil (RM)', 'Lebih atau kurang (RM)', 'Dimohon oleh', 'Disahkan oleh', 'Masa']);
+        foreach (Pairing::where('status', 'confirmed')->with(['transaction', 'invoices', 'decider', 'requester'])->orderBy('id')->lazy() as $p) {
             foreach ($p->invoices as $n => $i) {
                 // Jumlah bayaran hanya pada baris pertama, supaya SUM lajur itu tak terkira dua kali.
                 self::row($writer, [
                     self::date($p->transaction->date), $p->transaction->description, $p->transaction->reference,
                     $n === 0 ? self::ringgit($p->transaction->amount_sen) : null, $i->number, $i->customer, self::ringgit($i->pivot->allocated_sen), self::ringgit($i->pivot->written_off_sen),
-                    $n === 0 ? self::ringgit($p->difference_sen) : null, $p->decider->name, $p->decided_at->format('d/m/Y H:i'),
+                    $n === 0 ? self::ringgit($p->difference_sen) : null, $p->requester?->name ?? '', $p->decider->name, $p->decided_at->format('d/m/Y H:i'),
                 ]);
             }
         }
@@ -39,6 +39,14 @@ final class ReconciliationWorkbook
         foreach (BankTransaction::undecided()->with('pairing.invoices')->orderBy('id')->lazy() as $t) {
             self::row($writer, [self::date($t->date), $t->description, $t->reference, self::ringgit($t->amount_sen),
                 $t->pairing?->invoices->pluck('number')->implode(', ') ?? 'Tiada', $t->pairing?->score]);
+        }
+
+        $writer->addNewSheetAndMakeItCurrent()->setName('Menunggu kelulusan');
+        self::row($writer, ['Tarikh bayaran', 'Keterangan bank', 'Rujukan bank', 'Jumlah (RM)', 'No invois', 'Dimohon oleh', 'Masa']);
+        foreach (Pairing::where('status', 'pending')->with(['transaction', 'invoices', 'requester'])->orderBy('id')->lazy() as $p) {
+            $t = $p->transaction;
+            self::row($writer, [self::date($t->date), $t->description, $t->reference, self::ringgit($t->amount_sen),
+                $p->invoices->pluck('number')->implode(', '), $p->requester->name, $p->requested_at->format('d/m/Y H:i')]);
         }
 
         $writer->addNewSheetAndMakeItCurrent()->setName('Diasingkan');

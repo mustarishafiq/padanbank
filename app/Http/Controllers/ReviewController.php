@@ -8,7 +8,10 @@ use App\Models\AuditLog;
 use App\Models\BankTransaction;
 use App\Models\Import;
 use App\Models\Invoice;
+use App\Models\Pairing;
 use App\Models\PayerAlias;
+use App\Models\Setting;
+use App\Models\User;
 use App\Support\PaymentFilter;
 use App\Support\SetAsideReason;
 use Illuminate\Database\Eloquent\Builder;
@@ -20,6 +23,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ReviewController extends Controller
 {
+    private const WITH = ['pairing.invoices', 'pairing.decider:id,name', 'pairing.requester:id,name', 'returned.decider:id,name', 'setAsideBy:id,name'];
+
     private const TABS = ['kuning', 'hijau', 'merah', 'sah', 'asing'];
 
     public function index(Request $request): Response
@@ -34,6 +39,9 @@ class ReviewController extends Controller
             'filter' => ['q' => $filter->search, 'bulan' => $filter->month ?? '', 'susun' => $sort],
             'months' => fn () => BankTransaction::selectRaw("DISTINCT to_char(date, 'YYYY-MM') AS month")->orderBy('month')->pluck('month'),
             'reasons' => fn () => array_map(fn ($r) => ['key' => $r->value, 'label' => $r->label()], SetAsideReason::cases()),
+            'waiting' => fn () => Pairing::where('status', 'pending')->count(),
+            'large' => fn () => $filter->apply(self::tab('hijau'))->where('amount_sen', '>=', Setting::approvalLimit())->count(),
+            'approval_limit' => fn () => Setting::approvalLimit(),
             'write_off_limit' => Ledger::MAX_WRITE_OFF,
             'counts' => fn () => collect(self::TABS)->mapWithKeys(fn ($t) => [$t => [
                 'count' => $filter->apply(self::tab($t))->count(),
@@ -41,23 +49,26 @@ class ReviewController extends Controller
             ]]),
             'working' => fn () => Import::whereIn('status', ['queued', 'reading', 'matching'])->exists(),
             'rows' => fn () => $filter->apply(self::tab($tab))
-                ->with(['pairing.invoices', 'pairing.decider:id,name', 'setAsideBy:id,name'])
+                ->with(self::WITH)
                 ->when($sort === 'jumlah', fn ($q) => $q->orderByDesc('amount_sen'))
                 ->orderBy('date')->orderBy('id')
                 ->paginate(40)->withQueryString()
-                ->through(fn (BankTransaction $t) => [
-                    ...$t->only('id', 'description', 'reference', 'amount_sen'),
-                    'date' => self::date($t->date),
-                    'aside' => $t->set_aside_at ? [
-                        'reason' => $t->set_aside_reason->label(), 'note' => $t->set_aside_note,
-                        'by' => $t->setAsideBy->name.', '.$t->set_aside_at->format('d/m/Y H:i'),
-                    ] : null,
-                    'pairing' => $t->pairing ? [
-                        ...$t->pairing->only('id', 'band', 'score', 'reasons', 'difference_sen', 'status'),
-                        'decided' => $t->pairing->decided_at ? $t->pairing->decider->name.', '.$t->pairing->decided_at->format('d/m/Y H:i') : null,
-                        'invoices' => $t->pairing->invoices->map(self::invoice(...)),
-                    ] : null,
-                ]),
+                ->through(fn (BankTransaction $t) => self::row($t, $request->user())),
+        ]);
+    }
+
+    /** Bayaran besar yang menunggu orang kedua. Yang paling lama menunggu di atas. */
+    public function approvals(Request $request): Response
+    {
+        $waiting = fn () => BankTransaction::whereHas('pairing', fn ($p) => $p->where('status', 'pending'));
+
+        return Inertia::render('Approvals', [
+            'total' => fn () => ['count' => $waiting()->count(), 'sen' => (int) $waiting()->sum('amount_sen')],
+            'approval_limit' => fn () => Setting::approvalLimit(),
+            'write_off_limit' => Ledger::MAX_WRITE_OFF,
+            'rows' => fn () => $waiting()->with(self::WITH)
+                ->orderBy(Pairing::select('requested_at')->whereColumn('bank_transaction_id', 'bank_transactions.id')->where('status', 'pending')->limit(1))
+                ->orderBy('id')->paginate(40)->through(fn ($t) => self::row($t, $request->user())),
         ]);
     }
 
@@ -66,7 +77,7 @@ class ReviewController extends Controller
         $data = $request->validate(['q' => 'nullable|string|max:100', 'sen' => 'required|integer|min:1']);
         $like = '%'.addcslashes($data['q'] ?? '', '%_\\').'%';
 
-        return response()->json(Invoice::open()
+        return response()->json(Invoice::available()
             ->where(fn ($q) => $q->where('number', 'ilike', $like)->orWhere('customer', 'ilike', $like))
             // Baki paling hampir dengan bayaran di atas.
             ->orderByRaw('abs(balance_sen - ?)', [$data['sen']])->orderBy('id')
@@ -98,6 +109,29 @@ class ReviewController extends Controller
             'merah' => BankTransaction::whereNull('set_aside_at')->whereDoesntHave('pairing'),
             default => BankTransaction::whereHas('pairing', fn ($p) => $p->where(['status' => 'suggested', 'band' => $tab])),
         };
+    }
+
+    private static function row(BankTransaction $t, User $viewer): array
+    {
+        return [
+            ...$t->only('id', 'description', 'reference', 'amount_sen'),
+            'date' => self::date($t->date),
+            'aside' => $t->set_aside_at ? [
+                'reason' => $t->set_aside_reason->label(), 'note' => $t->set_aside_note,
+                'by' => $t->setAsideBy->name.', '.$t->set_aside_at->format('d/m/Y H:i'),
+            ] : null,
+            'pairing' => $t->pairing ? [
+                ...$t->pairing->only('id', 'band', 'score', 'reasons', 'difference_sen', 'status'),
+                'decided' => $t->pairing->status === 'confirmed' ? $t->pairing->decider->name.', '.$t->pairing->decided_at->format('d/m/Y H:i') : null,
+                'close_balance' => $t->pairing->close_balance,
+                'request' => $t->pairing->requested_by ? [
+                    'by' => $t->pairing->requester->name, 'at' => $t->pairing->requested_at->format('d/m/Y H:i'),
+                    'mine' => $t->pairing->requested_by === $viewer->id,
+                ] : null,
+                'invoices' => $t->pairing->invoices->map(self::invoice(...)),
+            ] : null,
+            'returned' => $t->returned ? ['note' => $t->returned->return_note, 'by' => $t->returned->decider->name] : null,
+        ];
     }
 
     private static function invoice(Invoice $i): array

@@ -15,20 +15,24 @@ use Illuminate\Validation\Rule;
 
 class LedgerController extends Controller
 {
+    private const WAITING = 'Dihantar untuk kelulusan. Seorang lagi perlu meluluskan bayaran sebesar ini.';
+
     public function __construct(private readonly Ledger $ledger) {}
 
     public function confirm(Request $request, int $id): RedirectResponse
     {
-        $this->ledger->confirm($this->pairing($id), $request->user(), $request->boolean('tutup_baki'));
+        if (! $this->ledger->confirm($this->pairing($id), $request->user(), $request->boolean('tutup_baki'))) {
+            return $this->done(self::WAITING);
+        }
 
         return $this->done($request->boolean('tutup_baki') ? 'Padanan disahkan dan baki kecil ditutup.' : 'Padanan disahkan. Nama pembayar akan diingati.');
     }
 
     public function confirmAll(Request $request): RedirectResponse
     {
-        [$done, $failed] = $this->ledger->confirmAllCertain($request->user(), PaymentFilter::from($request));
+        [$done, $waiting, $failed] = $this->ledger->confirmAllCertain($request->user(), PaymentFilter::from($request));
 
-        return $this->done("{$done} padanan disahkan.".($failed ? " {$failed} dilangkau sebab dah berubah." : ''));
+        return $this->done("{$done} padanan disahkan.".($waiting ? " {$waiting} menunggu kelulusan." : '').($failed ? " {$failed} dilangkau sebab dah berubah." : ''));
     }
 
     public function reject(Request $request, int $id): RedirectResponse
@@ -51,9 +55,33 @@ class LedgerController extends Controller
             ['invoices' => 'required|array|min:1|max:20', 'invoices.*' => 'integer|distinct|exists:invoices,id'],
             ['invoices.*' => 'Pilih sekurang-kurangnya satu invois.'],
         );
-        $this->ledger->pairManually($transaction, array_map(intval(...), $data['invoices']), $request->user(), $request->boolean('tutup_baki'));
+        if (! $this->ledger->pairManually($transaction, array_map(intval(...), $data['invoices']), $request->user(), $request->boolean('tutup_baki'))) {
+            return $this->done(self::WAITING);
+        }
 
         return $this->done('Bayaran dipadankan. Nama pembayar akan diingati.');
+    }
+
+    public function approve(Request $request, int $id): RedirectResponse
+    {
+        $this->ledger->approve($this->pairing($id), $request->user());
+
+        return $this->done('Bayaran diluluskan. Nama pembayar akan diingati.');
+    }
+
+    public function sendBack(Request $request, int $id): RedirectResponse
+    {
+        $data = $request->validate(['nota' => 'required|string|max:200'], ['nota.*' => 'Tulis sebab, tak lebih 200 aksara.']);
+        $this->ledger->sendBack($this->pairing($id), $data['nota'], $request->user());
+
+        return $this->done('Permohonan dipulangkan. Pemohon akan nampak sebabnya.');
+    }
+
+    public function withdraw(Request $request, int $id): RedirectResponse
+    {
+        $this->ledger->withdraw($this->pairing($id), $request->user());
+
+        return $this->done('Permohonan ditarik balik.');
     }
 
     public function closeBalance(Request $request, int $id): RedirectResponse

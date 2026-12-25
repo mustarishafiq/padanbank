@@ -2,7 +2,7 @@ import { Link } from '@inertiajs/react';
 import { useMemo } from 'react';
 import CountUp from '../parts/CountUp';
 import { rmShort } from '../money';
-import { statuses, type Status } from '../types';
+import { shown, type Status } from '../types';
 import useSize from './useSize';
 
 const LINES = 72;
@@ -11,7 +11,7 @@ const STEPS = 36;
 type Props = { flow: Record<Status, { count: number; sen: number }> };
 
 /** Bahagi garis ikut jumlah duit. Status yang ada duit sentiasa dapat sekurang-kurangnya satu garis. */
-function share(flow: Props['flow']) {
+function share(flow: Props['flow'], statuses: ReturnType<typeof shown>) {
     const total = statuses.reduce((sum, s) => sum + flow[s.key].sen, 0);
     const counts = statuses.map(({ key }) => (flow[key].sen === 0 ? 0 : Math.max(1, Math.round((flow[key].sen / total) * LINES))));
     if (total > 0) counts[counts.indexOf(Math.max(...counts))] += LINES - counts.reduce((a, b) => a + b, 0);
@@ -19,18 +19,21 @@ function share(flow: Props['flow']) {
 }
 
 /**
- * Duit masuk mengalir ke empat status, dilukis sebagai berkas garis halus yang berpintal seperti ukiran pada wang kertas.
+ * Duit masuk mengalir ke setiap status, dilukis sebagai berkas garis halus yang berpintal seperti ukiran pada wang kertas.
  * Bilangan garis = bahagian duit. Jumlah garis tetap 72, jadi bila data berubah setiap garis meluncur ke tempat baru.
  */
 export default function Flow({ flow }: Props) {
     const [ref, { width, height }] = useSize<HTMLDivElement>();
     const down = width > 0 && innerWidth < 640; // telefon: label di bawah, jadi duit mengalir ke bawah
 
+    const waiting = flow.tunggu.count > 0;
+    const statuses = useMemo(() => shown(() => waiting), [waiting]);
+
     const lines = useMemo(() => {
         if (!width || !height) return [];
         const across = down ? width : height;
         const along = down ? height : width;
-        const counts = share(flow);
+        const counts = share(flow, statuses);
         const slot = across / statuses.length;
         const out: { d: string; key: Status; first: boolean }[] = [];
         let n = 0;
@@ -54,10 +57,10 @@ export default function Flow({ flow }: Props) {
             }
         });
         return out;
-    }, [flow, width, height, down]);
+    }, [flow, statuses, width, height, down]);
 
     return (
-        <div className="flow">
+        <div className="flow" style={{ '--n': statuses.length } as React.CSSProperties}>
             <div ref={ref} className="flow-art" aria-hidden="true">
                 <svg width={width} height={height}>
                     {lines.map((l, i) => (
@@ -71,7 +74,7 @@ export default function Flow({ flow }: Props) {
             <ul>
                 {statuses.map(({ key, label }) => (
                     <li key={key}>
-                        <Link href={`/semakan?tab=${key}`} className={key}>
+                        <Link href={key === 'tunggu' ? '/kelulusan' : `/semakan?tab=${key}`} className={key}>
                             <span className="label"><i className="dot" />{label}</span>
                             <strong><CountUp value={flow[key].sen} format={rmShort} /></strong>
                             <span className="count">{flow[key].count} bayaran</span>

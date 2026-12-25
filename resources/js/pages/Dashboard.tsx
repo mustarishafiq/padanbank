@@ -1,4 +1,4 @@
-import { Head, Link, usePoll } from '@inertiajs/react';
+import { Head, Link, usePage, usePoll } from '@inertiajs/react';
 import { useEffect } from 'react';
 import Bars from '../charts/Bars';
 import Collection, { type CollectionPoint } from '../charts/Collection';
@@ -8,7 +8,7 @@ import { day, month as monthName, rm, rmWhole } from '../money';
 import CountUp from '../parts/CountUp';
 import Icon from '../parts/Icon';
 import Rosette from '../parts/Rosette';
-import { statuses, type Status } from '../types';
+import { statuses, type Shared, type Status } from '../types';
 
 type Props = {
     months: string[];
@@ -26,6 +26,7 @@ type Props = {
 export default function Dashboard({ months, month, working, flow, incoming, collection, aging, debtors, invoices, aside }: Props) {
     const { start, stop } = usePoll(working ? 1500 : 10000, { except: ['months', 'month', 'flash'] }, { autoStart: false });
     useEffect(() => { start(); return stop; }, [working]);
+    const { to_approve } = usePage<Shared>().props;
 
     if (months.length === 0) {
         return (
@@ -43,7 +44,7 @@ export default function Dashboard({ months, month, working, flow, incoming, coll
 
     const total = statuses.reduce((sum, s) => sum + flow[s.key].sen, 0);
     const rate = invoices.billed ? Math.round((invoices.paid / invoices.billed) * 100) : 0;
-    const next: [Status, string] | null = flow.hijau.count ? ['hijau', `Sahkan ${flow.hijau.count} yang pasti`] : flow.kuning.count ? ['kuning', `Semak ${flow.kuning.count} bayaran`] : null;
+    const next: [string, string] | null = to_approve ? ['/kelulusan', `Semak ${to_approve} permohonan`] : flow.hijau.count ? ['/semakan?tab=hijau', `Sahkan ${flow.hijau.count} yang pasti`] : flow.kuning.count ? ['/semakan?tab=kuning', `Semak ${flow.kuning.count} bayaran`] : null;
 
     return (
         <>
@@ -60,7 +61,7 @@ export default function Dashboard({ months, month, working, flow, incoming, coll
                     <h1>Duit masuk</h1>
                     <p className="figure"><CountUp value={total} format={rmWhole} /></p>
                     <p>{total === 0 ? 'Tiada bayaran dalam tempoh ini.' : flow.sah.sen === total ? 'Semuanya dah disahkan.' : `${rm(total - flow.sah.sen)} masih menunggu keputusan.`}</p>
-                    {next && <Link href={`/semakan?tab=${next[0]}`} className="button gold">{next[1]}</Link>}
+                    {next && <Link href={next[0]} className="button gold">{next[1]}</Link>}
                 </div>
                 <Flow flow={flow} />
             </section>

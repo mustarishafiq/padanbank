@@ -1,19 +1,22 @@
 import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { rm } from '../money';
-import type { Row } from '../types';
+import type { Row, Shared } from '../types';
 import CloseBalance from './CloseBalance';
 import Icon from './Icon';
 import InvoicePicker from './InvoicePicker';
 import Modal from './Modal';
 import { stateOf } from './PairItem';
 import Ring from './Ring';
+import SendBack from './SendBack';
 import SetAside from './SetAside';
 
 export default function PairModal({ row, onClose }: { row: Row; onClose: () => void }) {
     const state = stateOf(row);
-    const { write_off_limit: limit } = usePage<{ write_off_limit: number }>().props;
-    const [view, setView] = useState<'main' | 'pick' | 'aside'>('main');
+    const { write_off_limit: limit, approval_limit, user } = usePage<Shared & { write_off_limit: number; approval_limit: number }>().props;
+    const large = row.amount_sen >= approval_limit;
+    const allowed = !large || user!.can_approve; // mengasingkan dan membatalkan
+    const [view, setView] = useState<'main' | 'pick' | 'aside' | 'back'>('main');
     const [moved, setMoved] = useState(false);
     const [close, setClose] = useState(false);
     const go = (to: typeof view) => { setMoved(true); setView(to); };
@@ -28,6 +31,9 @@ export default function PairModal({ row, onClose }: { row: Row; onClose: () => v
     if (view === 'aside') {
         return <SetAside row={row} onClose={onClose} onBack={() => go('main')} />;
     }
+    if (view === 'back') {
+        return <SendBack row={row} onClose={onClose} onBack={() => go('main')} />;
+    }
     if (row.aside) {
         return (
             <Modal title="Bayaran diasingkan" onClose={onClose} footer={<button disabled={busy} onClick={() => send(`/bayaran/${row.id}/kembalikan`)}><Icon name="undo" size={20} />Kembalikan ke semakan</button>}>
@@ -39,7 +45,7 @@ export default function PairModal({ row, onClose }: { row: Row; onClose: () => v
         );
     }
     if (view === 'pick' || !p) {
-        return <InvoicePicker row={row} limit={limit} still={moved} onClose={onClose} onBack={p ? () => go('main') : undefined} onAside={() => go('aside')} />;
+        return <InvoicePicker row={row} limit={limit} still={moved} onClose={onClose} onBack={p ? () => go('main') : undefined} onAside={allowed ? () => go('aside') : undefined} large={large} />;
     }
 
     const small = (sen: number) => sen > 0 && sen <= limit;
@@ -50,22 +56,40 @@ export default function PairModal({ row, onClose }: { row: Row; onClose: () => v
 
     return (
         <Modal
-            title={state === 'sah' ? 'Padanan disahkan' : state === 'hijau' ? 'Padanan pasti' : 'Semak padanan ini'}
+            title={state === 'tunggu' ? 'Menunggu kelulusan' : state === 'sah' ? 'Padanan disahkan' : state === 'hijau' ? 'Padanan pasti' : 'Semak padanan ini'}
             onClose={onClose}
             still={moved}
-            footer={state === 'sah' ? (
+            footer={state === 'tunggu' ? (
+                p.request!.mine ? <button disabled={busy} onClick={() => act('tarik-balik')}><Icon name="undo" size={20} />Tarik balik permohonan</button>
+                    : user!.can_approve ? (
+                        <>
+                            <button className="danger" disabled={busy} onClick={() => go('back')}>Pulangkan</button>
+                            <button className="primary" disabled={busy} onClick={() => act('lulus')}>Luluskan {rm(row.amount_sen)}</button>
+                        </>
+                    ) : undefined
+            ) : state === 'sah' ? (!allowed && !small(owed) ? undefined :
                 <>
-                    <button className="danger" disabled={busy} onClick={() => act('batal')}>Batalkan pengesahan</button>
+                    {allowed && <button className="danger" disabled={busy} onClick={() => act('batal')}>Batalkan pengesahan</button>}
                     {small(owed) && <button className="primary" disabled={busy} onClick={() => act('tutup-baki')}>Tutup baki {rm(owed)}</button>}
                 </>
             ) : (
                 <>
                     <button className="danger" disabled={busy} onClick={() => act('tolak')}>Tolak</button>
                     <button disabled={busy} onClick={() => go('pick')}>Pilih lain</button>
-                    <button className="primary" disabled={busy} onClick={() => act('sahkan', { tutup_baki: close })}>Sahkan</button>
+                    <button className="primary" disabled={busy} onClick={() => act('sahkan', { tutup_baki: close })}>{large ? 'Mohon kelulusan' : 'Sahkan'}</button>
                 </>
             )}
         >
+            {row.returned && p.status === 'suggested' && <p className="callout">{row.returned.by} memulangkan permohonan sebelum ini: {row.returned.note}</p>}
+            {p.request && (
+                <ol className="steps">
+                    <li><span className="badge sah"><Icon name="check" size={18} /></span><p><b>{p.request.by} memohon</b><small>{p.request.at}</small></p></li>
+                    <li>
+                        <span className={`badge ${p.decided ? 'sah' : 'tunggu'}`}><Icon name={p.decided ? 'check' : 'wait'} size={18} /></span>
+                        <p><b>{p.decided ? `${p.decided.split(', ')[0]} meluluskan` : p.request.mine ? 'Menunggu penyelia' : user!.can_approve ? 'Menunggu keputusan kau' : 'Menunggu penyelia'}</b><small>{p.decided ? p.decided.split(', ')[1] : 'Invois ditahan sehingga ada keputusan'}</small></p>
+                    </li>
+                </ol>
+            )}
             <div className="match">
                 <div>
                     <span>Bayaran, {row.date}</span>
@@ -86,7 +110,7 @@ export default function PairModal({ row, onClose }: { row: Row; onClose: () => v
             </div>
 
             {p.difference_sen !== 0 && (
-                <p className="callout">Bayaran {p.difference_sen < 0 ? 'kurang' : 'lebih'} {rm(Math.abs(p.difference_sen))}. {p.difference_sen > 0 ? 'Lebihan direkod, tapi tak diagih.' : writtenOff > 0 ? `${rm(writtenOff)} ditutup sebagai beza kecil.` : close ? 'Bakinya akan ditutup.' : 'Baki invois kekal terbuka.'}</p>
+                <p className="callout">Bayaran {p.difference_sen < 0 ? 'kurang' : 'lebih'} {rm(Math.abs(p.difference_sen))}. {p.difference_sen > 0 ? 'Lebihan direkod, tapi tak diagih.' : p.status === 'pending' && p.close_balance ? 'Bakinya akan ditutup selepas diluluskan.' : writtenOff > 0 ? `${rm(writtenOff)} ditutup sebagai beza kecil.` : close ? 'Bakinya akan ditutup.' : 'Baki invois kekal terbuka.'}</p>
             )}
             {p.status === 'suggested' && small(-p.difference_sen) && <CloseBalance sen={-p.difference_sen} checked={close} onChange={setClose} />}
 
@@ -108,8 +132,9 @@ export default function PairModal({ row, onClose }: { row: Row; onClose: () => v
                     </li>
                 ))}
             </ul>
-            {p.status === 'suggested' && <button className="text aside-link" onClick={() => go('aside')}><Icon name="aside" size={20} />Bukan bayaran invois</button>}
-            {p.decided && <p className="by">Disahkan oleh {p.decided}</p>}
+            {p.status === 'suggested' && large && <p className="hint">Bayaran {rm(approval_limit)} ke atas perlu diluluskan oleh orang lain.</p>}
+            {p.status === 'suggested' && allowed && <button className="text aside-link" onClick={() => go('aside')}><Icon name="aside" size={20} />Bukan bayaran invois</button>}
+            {p.decided && !p.request && <p className="by">Disahkan oleh {p.decided}</p>}
         </Modal>
     );
 }

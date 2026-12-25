@@ -11,10 +11,10 @@ import PairModal from '../parts/PairModal';
 import Rosette from '../parts/Rosette';
 import { statuses, type Filter, type Page, type Row, type Tab } from '../types';
 
-type Props = { tab: Tab; filter: Filter; months: string[]; counts: Record<Tab, { count: number; sen: number }>; working: boolean; rows: Page<Row> };
+type Props = { large: number; waiting: number; approval_limit: number; tab: Tab; filter: Filter; months: string[]; counts: Record<Tab, { count: number; sen: number }>; working: boolean; rows: Page<Row> };
 
 const order = ['hijau', 'kuning', 'merah', 'sah'] as const;
-const tabs: { key: Tab; label: string }[] = [...order.map((key) => statuses.find((s) => s.key === key)!), { key: 'asing', label: 'Diasingkan' }];
+const tabs: { key: Tab; label: string }[] = [...order.map((key) => ({ key, label: statuses.find((s) => s.key === key)!.label })), { key: 'asing', label: 'Diasingkan' }];
 const empty: Record<Tab, string> = {
     hijau: 'Tiada padanan pasti yang menunggu.',
     kuning: 'Tiada apa yang perlu disemak.',
@@ -23,7 +23,7 @@ const empty: Record<Tab, string> = {
     asing: 'Belum ada bayaran yang diasingkan. Buka satu bayaran dan pilih "Bukan bayaran invois".',
 };
 
-export default function Review({ tab, filter, months, counts, working, rows }: Props) {
+export default function Review({ large, waiting, approval_limit, tab, filter, months, counts, working, rows }: Props) {
     const [open, setOpen] = useState<Row | null>(null);
     const [bulk, setBulk] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -32,7 +32,7 @@ export default function Review({ tab, filter, months, counts, working, rows }: P
     const filtered = filter.q !== '' || filter.bulan !== '';
 
     // Orang lain mungkin sedang menyemak senarai yang sama, dan enjin berjalan di belakang tabir.
-    const { start, stop } = usePoll(working ? 1500 : 5000, { only: ['counts', 'rows', 'working'] }, { autoStart: false });
+    const { start, stop } = usePoll(working ? 1500 : 5000, { only: ['counts', 'rows', 'working', 'large', 'waiting', 'to_approve'] }, { autoStart: false });
     useEffect(() => { start(); return stop; }, [working]);
 
     return (
@@ -47,6 +47,7 @@ export default function Review({ tab, filter, months, counts, working, rows }: P
                 {(['sah', 'hijau', 'kuning', 'merah'] as const).map((key) => counts[key].count > 0 && <i key={key} className={key} style={{ flexGrow: counts[key].count }} />)}
             </div>
 
+            {waiting > 0 && <Link href="/kelulusan" className="notice"><Icon name="wait" /><span>{waiting} bayaran besar menunggu kelulusan</span><Icon name="next" size={18} /></Link>}
             {months.length > 0 && <FilterBar tab={tab} filter={filter} months={months} />}
 
             <nav className="tabs" aria-label="Status padanan">
@@ -91,6 +92,7 @@ export default function Review({ tab, filter, months, counts, working, rows }: P
                 >
                     <p className="big">{rm(counts.hijau.sen)}</p>
                     {filtered && <p className="callout">Hanya {counts.hijau.count} yang sepadan dengan tapisan semasa.</p>}
+                    {large > 0 && <p className="callout">{large} daripadanya {rm(approval_limit)} ke atas, jadi akan dihantar untuk kelulusan.</p>}
                     <p>Invois berkaitan akan ditanda dah dibayar, dan nama setiap pembayar akan diingati. Setiap satu masih boleh dibatalkan dalam tab Disahkan.</p>
                 </Modal>
             )}

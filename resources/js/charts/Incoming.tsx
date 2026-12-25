@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { day, month, rm, rmShort } from '../money';
-import { statuses, type Status } from '../types';
+import { shown, type Status } from '../types';
 import ChartCard from './ChartCard';
 import Tip from './Tip';
 import useSize, { ticks } from './useSize';
@@ -13,6 +13,7 @@ export default function Incoming({ data }: { data: IncomingData }) {
     const [ref, { width, height: H }] = useSize<HTMLDivElement>();
     const [at, setAt] = useState<number | null>(null);
     const name = (start: string) => (data.unit === 'week' ? day(start) : month(start));
+    const statuses = shown((key) => data.rows.some((r) => r[key] > 0));
     const total = (r: IncomingData['rows'][number]) => statuses.reduce((sum, s) => sum + r[s.key], 0);
     const steps = ticks(Math.max(0, ...data.rows.map(total)));
     const y = (sen: number) => H - BOTTOM - (sen / steps[steps.length - 1]) * (H - TOP - BOTTOM);

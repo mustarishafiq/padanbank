@@ -65,6 +65,19 @@ Transfers between own accounts, supplier refunds, interest and deposits leave th
 
 ![Set aside a payment](docs/screenshots/set-aside.png)
 
+### Large payments need two people
+
+Above a limit set by the admin, confirming becomes a request. A second person approves it, or sends it back with a reason. Nobody can approve their own request, admins included. Until then no balance moves, and the invoices are held so another payment cannot use them.
+
+![Approval queue](docs/screenshots/approvals.png)
+![Approving a payment](docs/screenshots/approve.png)
+
+| Role | Can do |
+|---|---|
+| Staff | Upload, review, confirm small payments, request approval for large ones |
+| Supervisor (*Penyelia*) | Everything staff can, plus approve, undo and set aside large payments |
+| Admin | Everything a supervisor can, plus manage people and the approval limit |
+
 ### Phone and tablet
 
 Works from 320px wide. The same dialog is a popup on desktop, a side panel on tablet (landscape included), and a bottom panel on phone that can be dragged down to close.
@@ -78,7 +91,7 @@ Works from 320px wide. The same dialog is a popup on desktop, a side panel on ta
 | ![Tablet dashboard](docs/screenshots/tablet-dashboard.png) | ![Tablet panel](docs/screenshots/tablet-panel.png) |
 
 <details>
-<summary>More screens: upload, learned names, history, sign in</summary>
+<summary>More screens: upload, learned names, history, people, sign in</summary>
 
 **Upload.** Drag in a CSV and watch its progress. Bad rows are reported by row number.
 ![Upload](docs/screenshots/upload.png)
@@ -89,7 +102,10 @@ Works from 320px wide. The same dialog is a popup on desktop, a side panel on ta
 **History.** Who decided what, and when.
 ![History](docs/screenshots/history.png)
 
-**Sign in.**
+**People.** Roles, temporary passwords, and the approval limit.
+![People](docs/screenshots/team.png)
+
+**Sign in.** The demo accounts appear only in local mode.
 ![Sign in](docs/screenshots/login.png)
 </details>
 
@@ -101,12 +117,12 @@ cd padanbank
 docker compose up --build
 ```
 
-Open http://localhost:8000. The demo account is already filled in. Then:
+Open http://localhost:8000. Pick a demo account on the sign-in page (password `padanbank`): Aina is staff, Badrul is a supervisor, Citra is the admin. Start as Aina. Then:
 
 1. **Muat naik**: upload `samples/invois-september.csv`, then `samples/bank-september.csv`.
 2. **Semakan > Pasti**: confirm all. Some of the remaining payments soon become certain too, because their payer names are now known.
 3. Upload the same bank file again. It adds 0 rows.
-4. Sign in as `badrul@contoh.test` (password `padanbank`) in another browser, and try to confirm the same payment twice.
+4. The demo limit is RM4,000, so a few of those payments are now waiting under **Kelulusan**. Sign in as Badrul in another browser and approve one.
 
 All sample companies and people are invented. The Docker setup is for demos: its passwords are public and it uses PHP's built-in server.
 
@@ -178,7 +194,8 @@ flowchart LR
 - **Money is integer sen.** No floats in any calculation. Unclear input such as `1.300,50` is refused, not guessed.
 - **Uploads are idempotent.** Each bank row has a fingerprint with a unique index. Two genuinely identical payments in one file are both kept.
 - **Two people can work at once.** Rows are locked in a fixed order (payment, invoices by id, match). The slower person gets a message, not a double payment.
-- **The database is the last guard.** Constraints forbid paying more than an invoice's total or confirming two matches for one payment.
+- **The database is the last guard.** Constraints forbid paying more than an invoice's total, confirming two matches for one payment, or approving your own request.
+- **An approval checks everything again.** Balances may have changed since the request, so approving runs the same checks as confirming. Roles are read from the database at that moment, not from the session.
 - **The engine is pure PHP.** No database access, so it is fast to test and gives the same output for the same input.
 - **One modal component, three shapes.** Built on the native `<dialog>`, so focus, Esc and the inert background come from the browser. CSS decides popup, side panel or bottom panel.
 - **Exports are safe to open.** Bank descriptions are written by strangers, so they are stored as text and never as Excel formulas.
@@ -188,7 +205,8 @@ flowchart LR
 | Path | Purpose |
 |---|---|
 | `app/Matching` | Matching engine and weights |
-| `app/Actions/Ledger.php` | Confirm, reject, undo, manual match |
+| `app/Actions/Ledger.php` | Confirm, approve, reject, undo, manual match |
+| `app/Actions/Team.php` | People, roles and the approval limit |
 | `app/Actions/RefreshSuggestions.php` | Runs the engine and replaces old suggestions |
 | `app/Import`, `app/Jobs` | CSV reading and background processing |
 | `app/Demo` | Data generator and benchmark |
@@ -203,19 +221,20 @@ php artisan test
 php artisan padan:benchmark
 ```
 
-48 tests cover matching rules, CSV parsing, money handling, part payments, small write-offs, set-aside payments, search, undo, stale decisions, dashboard sums and Excel formula injection. One test fails the build if accuracy drops. CI also runs type checks, the frontend build and code style.
+63 tests cover matching rules, CSV parsing, money handling, part payments, small write-offs, set-aside payments, approvals, roles, search, undo, stale decisions, dashboard sums and Excel formula injection. One test fails the build if accuracy drops. CI also runs type checks, the frontend build and code style.
 
 Two users claiming the same invoices at the same moment was checked by hand against a running server: 8 rounds, one winner each time, no double payment. The same was done with one person confirming a payment while another set it aside. That check is not part of CI.
 
 ## Known limits
 
+- Approval stops mistakes and simple fraud, not a dishonest admin. An admin can raise the limit or create a second account. Both are written to the history.
+- A customer paying in several transfers just under the limit is not flagged.
 - CSV only, and one company per installation.
 - The two lists refresh by polling, not WebSocket.
 - `openspout` has an advisory about *reading* crafted files. This app only writes with it. The fixed release needs PHP 8.4.
 
 ## Next
 
-- Put a demo online, with uploads limited and data reset every night.
 - Read Excel files and specific bank formats.
 - Try a small machine learning model, and keep it only if it beats the rules on the same benchmark.
 
