@@ -9,6 +9,7 @@ use App\Models\BankTransaction;
 use App\Models\Invoice;
 use App\Models\Pairing;
 use App\Models\PayerAlias;
+use App\Support\Tenant;
 use Illuminate\Support\Facades\DB;
 
 /** Jalankan enjin pada semua yang belum diputuskan, dan kemas kini cadangan. Cadangan yang sama kekal dengan id
@@ -34,7 +35,7 @@ final class RefreshSuggestions
         DB::transaction(function () use ($proposals) {
             // Enjin berjalan tanpa kunci. Sebelum menulis, tahan keputusan baru sekejap dan
             // buang cadangan yang dah lapuk sementara enjin berjalan.
-            DB::select('SELECT pg_advisory_xact_lock(?)', [Ledger::LOCK]);
+            DB::select('SELECT pg_advisory_xact_lock(?, ?)', [Ledger::LOCK, Tenant::id()]);
 
             $waiting = BankTransaction::undecided()->pluck('id')->flip();
             $balance = Invoice::available()->pluck('balance_sen', 'id');

@@ -5,14 +5,15 @@ namespace App\Actions;
 use App\Matching\PayerName;
 use App\Models\AuditLog;
 use App\Models\BankTransaction;
+use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\Pairing;
 use App\Models\PayerAlias;
-use App\Models\Setting;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\PaymentFilter;
 use App\Support\SetAsideReason;
+use App\Support\Tenant;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -21,6 +22,8 @@ use Illuminate\Support\Facades\DB;
  */
 final class Ledger
 {
+    public function __construct(private readonly Announce $announce) {}
+
     public const LOCK = 7201;
 
     private const STALE = 'Padanan ini dah berubah atau dah diputuskan orang lain. Senarai telah dikemas kini.';
@@ -177,6 +180,7 @@ final class Ledger
             foreach ($pairing->invoices as $invoice) {
                 Invoice::whereKey($invoice->id)->decrementEach(['paid_sen' => $invoice->pivot->allocated_sen, 'written_off_sen' => $invoice->pivot->written_off_sen]);
             }
+            $this->announce->reopened($pairing->invoices->filter(fn (Invoice $i) => $i->balanceSen() === 0)->pluck('id')->all());
             $this->forget($pairing);
             $pairing->delete(); // sejarahnya kekal dalam audit log
             $this->log($user, 'batal', $summary);
@@ -217,8 +221,8 @@ final class Ledger
 
     private function mustHandle(BankTransaction $txn, User $user, string $verb): void
     {
-        if ($txn->amount_sen >= Setting::approvalLimit() && ! $user->refresh()->role->canApprove()) {
-            throw new LedgerConflict("Hanya penyelia atau admin boleh {$verb} bayaran ".Money::format(Setting::approvalLimit()).' ke atas.');
+        if ($txn->amount_sen >= Company::approvalLimit() && ! $user->refresh()->role->canApprove()) {
+            throw new LedgerConflict("Hanya penyelia atau admin boleh {$verb} bayaran ".Money::format(Company::approvalLimit()).' ke atas.');
         }
     }
 
@@ -226,7 +230,7 @@ final class Ledger
     private function decide(Pairing $pairing, User $user, bool $closeBalance, string $action, string $verb): bool
     {
         $invoiceIds = $pairing->invoices()->pluck('invoices.id')->all();
-        if ($pairing->transaction->amount_sen < Setting::approvalLimit()) {
+        if ($pairing->transaction->amount_sen < Company::approvalLimit()) {
             $this->settle($pairing, $invoiceIds, $user);
             $this->log($user, $action, $verb.$this->describe($pairing));
             if ($closeBalance) {
@@ -287,6 +291,7 @@ final class Ledger
             $pairing->invoices()->updateExistingPivot($invoice->id, ['written_off_sen' => $invoice->pivot->written_off_sen + $balance]);
         }
         $this->dropSuggestionsFor($open->pluck('id')->all());
+        $this->announce->settled($open->pluck('id')->all());
         $this->log($user, 'tutup baki', 'Tutup baki '.Money::format($sen).' pada '.$open->pluck('number')->implode(', '));
     }
 
@@ -329,6 +334,7 @@ final class Ledger
         // Cadangan lain yang guna invois ini dah tak sah.
         $this->dropSuggestionsFor($invoiceIds);
         $this->remember($pairing);
+        $this->announce->settled($invoiceIds);
     }
 
     private function remember(Pairing $pairing): void
@@ -336,7 +342,7 @@ final class Ledger
         if ([$payer, $customer] = $this->alias($pairing)) {
             DB::statement(
                 'INSERT INTO payer_aliases (payer_key, customer, times, created_at, updated_at) VALUES (?, ?, 1, now(), now())
-                 ON CONFLICT (payer_key, customer) DO UPDATE SET times = payer_aliases.times + 1, updated_at = now()',
+                 ON CONFLICT (company_id, payer_key, customer) DO UPDATE SET times = payer_aliases.times + 1, updated_at = now()',
                 [$payer, $customer],
             );
         }
@@ -376,7 +382,7 @@ final class Ledger
     {
         return DB::transaction(function () use ($work) {
             // Kunci kongsi: keputusan staff boleh serentak, tapi tak bertindih dengan penulisan cadangan baru.
-            DB::select('SELECT pg_advisory_xact_lock_shared(?)', [self::LOCK]);
+            DB::select('SELECT pg_advisory_xact_lock_shared(?, ?)', [self::LOCK, Tenant::id()]);
 
             return $work();
         });

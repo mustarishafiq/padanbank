@@ -8,7 +8,7 @@
 
 **Stack:** Laravel 13, PHP 8.3 (including the machine learning), PostgreSQL 16, Inertia, React 19, TypeScript, Motion, Docker, GitHub Actions. The interface is in Malay.
 
-[The problem](#the-problem), [Screens](#screens), [Run it](#run-it), [Scoring](#how-a-match-is-scored), [Accuracy](#accuracy), [Machine learning](#does-machine-learning-help), [Architecture](#architecture), [Engineering decisions](#engineering-decisions)
+[The problem](#the-problem), [Screens](#screens), [Run it](#run-it), [Scoring](#how-a-match-is-scored), [Accuracy](#accuracy), [Machine learning](#does-machine-learning-help), [Many companies](#keeping-companies-apart), [API](#api-and-webhook), [Architecture](#architecture), [Engineering decisions](#engineering-decisions)
 
 ## The problem
 
@@ -76,7 +76,19 @@ Above a limit set by the admin, confirming becomes a request. A second person ap
 |---|---|
 | Staff | Upload, review, confirm small payments, request approval for large ones |
 | Supervisor (*Penyelia*) | Everything staff can, plus approve, undo and set aside large payments |
-| Admin | Everything a supervisor can, plus manage people and the approval limit |
+| Admin | Everything a supervisor can, plus manage people, the approval limit, API keys and the webhook |
+
+### Many companies
+
+One person can work for several companies, with a different role in each. Each card shows how that company's money stands and what is waiting.
+
+![Companies](docs/screenshots/companies.png)
+
+### Connect other systems
+
+Invoices can arrive through an API, and another system is told when one is paid. Every delivery is listed, and a failed one can be sent again.
+
+![Integrations](docs/screenshots/integrations.png)
 
 ### Phone and tablet
 
@@ -123,6 +135,7 @@ Open http://localhost:8000. Pick a demo account on the sign-in page (password `p
 2. **Semakan > Pasti**: confirm all. Some of the remaining payments soon become certain too, because their payer names are now known.
 3. Upload the same bank file again. It adds 0 rows.
 4. The demo limit is RM4,000, so a few of those payments are now waiting under **Kelulusan**. Sign in as Badrul in another browser and approve one.
+5. Switch to **Butik Seri Laut** at the top left. It already has data, and Badrul is only staff there.
 
 All sample companies and people are invented. The Docker setup is for demos: its passwords are public and it uses PHP's built-in server.
 
@@ -132,15 +145,19 @@ All sample companies and people are invented. The Docker setup is for demos: its
 Needs PHP 8.3, Node 22 and PostgreSQL 16.
 
 ```sh
-createuser padanbank --pwprompt   # password: padanbank
-createdb padanbank -O padanbank && createdb padanbank_test -O padanbank
+psql -U postgres -f docker/db-init.sql      # an ordinary user, not a superuser
+createdb -U postgres -O padanbank padanbank_test
 composer install && npm ci && npm run build
 cp .env.example .env && php artisan key:generate
 php artisan migrate --seed
-php artisan serve          # terminal 1
-php artisan queue:work     # terminal 2
+php artisan serve                                  # terminal 1
+php artisan queue:work --queue=default,webhooks    # terminal 2
 ```
+
+The database user must not be a superuser, because PostgreSQL skips row-level security for superusers. The migration refuses to run if it is.
 </details>
+
+**Upgrading from an earlier version?** The old Docker setup used a superuser. Run `docker compose down -v` first. This deletes the demo data.
 ## How a match is scored
 
 | Clue | Points |
@@ -204,11 +221,46 @@ Against the shipped rules, the trees look like a huge win. Against rules tuned o
 
 **How the comparison was kept fair.** Training, choosing thresholds and testing use separate seeds. Nothing was chosen after seeing test results. The tuned-rules row was added after the first test run, to give the rules the same chance. The strongest inputs are gaps between rule scores, so the model builds on the rules and does not replace them. `php artisan padan:train` repeats the whole experiment in about a minute and gives the same model on the same machine.
 
+## Keeping companies apart
+
+The usual way is to add `where company_id = ?` to every query. One forgotten line then shows a customer someone else's money. Here PostgreSQL does the filtering, with row-level security:
+
+1. Each request and each background job sets the current company on its database connection.
+2. A policy on every business table only lets that company's rows be read or written. This covers the raw SQL behind the dashboard too.
+3. If no company is set, nothing is visible. A mistake shows an empty page, not another company's data.
+
+Three details that are easy to miss:
+
+- **Foreign keys ignore row-level security.** So each key includes the company: a match cannot point to another company's invoice.
+- **Superusers ignore it too.** The app connects as an ordinary user, and the migration stops if it does not.
+- **Old browser tabs.** If you switch company in one tab, saving from another tab is refused, so an upload cannot land in the wrong company.
+
+An admin cannot reset the password of someone who also works for another company. That would let one company take over an account in the other.
+
+A test reads the PostgreSQL catalog and fails if a table with a `company_id` has no policy. Two tables are listed as exceptions, memberships and API keys, because they are read to find out which company to use. The code filters those itself.
+
+## API and webhook
+
+```sh
+curl http://localhost:8000/api/v1/invoices \
+  -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+  -d '{"invoices":[{"number":"INV-3001","customer":"Kedai Maju","date":"2026-11-02","amount_sen":125000}]}'
+```
+
+- **Sending twice is safe.** An invoice number is stored once per company. The answer says `created`, `exists` or `conflict`.
+- **No lost or false messages.** The "invoice paid" message is queued in the same database transaction as the decision. If the decision is rolled back, so is the message.
+- **Signed and retried.** Each message carries an HMAC signature and a time. Failures are tried 6 times over about two and a half hours.
+- **The webhook address is not trusted.** The server opens an address typed by a user, so private networks and redirects are blocked, and the connection is held to the IP that was checked.
+- **Keys are shown once.** Only a hash is stored.
+
+Full reference, with signature check: [docs/API.md](docs/API.md)
+
 ## Architecture
 
 ```mermaid
 flowchart LR
     CSV[CSV upload] --> Q[Queue worker]
+    API[API] --> DB
     Q --> R[CsvReader<br/>validate and fingerprint]
     R --> DB[(PostgreSQL)]
     DB --> E[MatchingEngine<br/>pure PHP]
@@ -220,6 +272,7 @@ flowchart LR
     UI -->|confirm, reject, undo| L[Ledger<br/>locks and audit log]
     L --> DB
     L -->|new facts| E
+    L -->|invoice paid| W[Webhook queue<br/>signed, retried]
 ```
 
 1. An upload is queued, read, checked and stored. The original file is then deleted, because it holds bank data.
@@ -245,6 +298,10 @@ flowchart LR
 | `app/Matching` | Matching engine and weights |
 | `app/Actions/Ledger.php` | Confirm, approve, reject, undo, manual match |
 | `app/Actions/Team.php` | People, roles and the approval limit |
+| `app/Support/Tenant.php`, `app/Http/Middleware/UseCompany.php` | Sets the current company on the connection |
+| `app/Actions/AddInvoices.php`, `routes/api.php` | Invoices from the API |
+| `app/Actions/Announce.php`, `app/Jobs/DeliverWebhook.php` | Webhook messages and retries |
+| `app/Support/WebhookTarget.php` | Blocks internal addresses |
 | `app/Actions/RefreshSuggestions.php` | Runs the engine and replaces old suggestions |
 | `app/Learning`, `resources/model` | Models, the experiment, and its saved results |
 | `app/Import`, `app/Jobs` | CSV reading and background processing |
@@ -261,7 +318,7 @@ php artisan padan:benchmark
 php artisan padan:train      # optional, rewrites resources/model
 ```
 
-72 tests cover matching rules, CSV parsing, money handling, part payments, small write-offs, set-aside payments, approvals, roles, model suggestions, search, undo, stale decisions, dashboard sums and Excel formula injection. Tests fail the build if the rules or the model lose accuracy. CI also runs type checks, the frontend build and code style.
+96 tests cover company separation, the API, webhooks, matching rules, CSV parsing, money handling, part payments, small write-offs, set-aside payments, approvals, roles, model suggestions, search, undo, stale decisions, dashboard sums and Excel formula injection. Tests fail the build if the rules or the model lose accuracy. CI also runs type checks, the frontend build and code style.
 
 Two users claiming the same invoices at the same moment was checked by hand against a running server: 8 rounds, one winner each time, no double payment. The same was done with one person confirming a payment while another set it aside. That check is not part of CI.
 
@@ -270,7 +327,10 @@ Two users claiming the same invoices at the same moment was checked by hand agai
 - The model learned from invented data. Its suggestions on real statements may be worse, so watch the acceptance rate.
 - Approval stops mistakes and simple fraud, not a dishonest admin. An admin can raise the limit or create a second account. Both are written to the history.
 - A customer paying in several transfers just under the limit is not flagged.
-- CSV only, and one company per installation.
+- Uploads are CSV only. The API accepts invoices, not bank payments.
+- The current company is set per database connection, so a pooler such as PgBouncer must run in session mode.
+- Adding someone who already has an account gives them access at once. They are not asked first.
+- A webhook receiver can get the same message twice, or late. Each one has an id and a sequence number for that.
 - The two lists refresh by polling, not WebSocket.
 - `openspout` has an advisory about *reading* crafted files. This app only writes with it. The fixed release needs PHP 8.4.
 

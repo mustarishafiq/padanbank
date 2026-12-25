@@ -2,7 +2,10 @@
 
 namespace Database\Factories;
 
+use App\Models\Company;
 use App\Models\User;
+use App\Support\Role;
+use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
@@ -31,6 +34,12 @@ class UserFactory extends Factory
             'password' => static::$password ??= Hash::make('password'),
             'remember_token' => Str::random(10),
         ];
+    }
+
+    /** Jadikan orang ini ahli syarikat, iaitu yang semasa kalau tak dinyatakan. */
+    public function member(Role $role = Role::Staff, ?Company $company = null): static
+    {
+        return $this->afterCreating(fn (User $user) => $user->memberships()->create(['company_id' => $company->id ?? Tenant::id(), 'role' => $role]));
     }
 
     /**

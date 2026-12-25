@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useState } from 'react';
 
+/** Ref berbentuk fungsi: carta boleh tiada pada mulanya (tiada data), atau hilang dan muncul semula (paparan jadual). */
 export default function useSize<T extends HTMLElement>() {
-    const ref = useRef<T>(null);
     const [size, setSize] = useState({ width: 0, height: 0 });
-    useEffect(() => {
+    const ref = useCallback((element: T) => {
         const watch = new ResizeObserver(([e]) => setSize({ width: Math.round(e.contentRect.width), height: Math.round(e.contentRect.height) }));
-        watch.observe(ref.current!);
+        watch.observe(element);
         return () => watch.disconnect();
     }, []);
     return [ref, size] as const;

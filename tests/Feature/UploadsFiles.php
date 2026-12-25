@@ -2,8 +2,10 @@
 
 namespace Tests\Feature;
 
+use App\Models\Company;
 use App\Models\Import;
 use App\Models\User;
+use App\Support\Tenant;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 
@@ -11,12 +13,16 @@ trait UploadsFiles
 {
     private User $user;
 
+    private Company $company;
+
     protected function setUp(): void
     {
         parent::setUp();
         $this->withoutVite();
         Storage::fake('local');
-        $this->user = User::factory()->create();
+        $this->company = Company::create(['name' => 'Kedai Ujian']);
+        Tenant::use($this->company->id);
+        $this->user = User::factory()->member()->create();
     }
 
     private function upload(string $kind, string $csv): Import

@@ -45,6 +45,7 @@ export type Page<T> = { data: T[]; current_page: number; last_page: number; tota
 
 export type Shared = {
     user: { id: number; name: string; role: string; can_approve: boolean; is_admin: boolean } | null;
+    company: { id: number; name: string } | null;
     to_approve: number;
     flash: { id: string; notice: string | null; problem: string | null } | null;
 };

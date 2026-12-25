@@ -11,6 +11,8 @@ use Inertia\Response;
 /** Angka untuk halaman Ringkasan. Semua jumlah dikira oleh PostgreSQL dalam sen. */
 class DashboardController extends Controller
 {
+    private const ALWAYS = ['from' => '1900-01-01', 'to' => '2999-12-31'];
+
     private const STATUSES = ['sah', 'hijau', 'tunggu', 'kuning', 'merah'];
 
     /** Setiap bayaran dengan satu status semasa. */
@@ -27,13 +29,13 @@ class DashboardController extends Controller
         $month = in_array($request->query('bulan'), $months, true) ? $request->query('bulan') : null;
         $range = $month
             ? ['from' => "{$month}-01", 'to' => date('Y-m-t', strtotime("{$month}-01"))]
-            : ['from' => '1900-01-01', 'to' => '2999-12-31'];
+            : self::ALWAYS;
 
         return Inertia::render('Dashboard', [
             'months' => $months,
             'month' => $month,
             'working' => fn () => Import::whereIn('status', ['queued', 'reading', 'matching'])->exists(),
-            'flow' => fn () => $this->flow($range),
+            'flow' => fn () => self::flow($range),
             'aside' => fn () => DB::selectOne('SELECT count(*) AS count, COALESCE(sum(amount_sen), 0)::bigint AS sen FROM bank_transactions WHERE set_aside_at IS NOT NULL AND date BETWEEN :from AND :to', $range),
             'incoming' => fn () => $this->incoming($range, $month ? 1 : count($months)),
             'collection' => fn () => $this->collection($range),
@@ -43,7 +45,8 @@ class DashboardController extends Controller
         ]);
     }
 
-    private function flow(array $range): array
+    /** Duit masuk ikut status, untuk syarikat semasa. */
+    public static function flow(array $range = self::ALWAYS): array
     {
         $rows = collect(DB::select('SELECT status, count(*) AS count, sum(amount_sen)::bigint AS sen FROM ('.self::PAYMENTS.') x GROUP BY status', $range))->keyBy('status');
 

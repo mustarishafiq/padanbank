@@ -35,4 +35,7 @@ return [
         ],
     ],
 
+    // Benarkan webhook ke localhost atau rangkaian dalaman. Untuk pembangunan sahaja.
+    'webhooks' => ['allow_private' => env('WEBHOOK_ALLOW_PRIVATE', false)],
+
 ];

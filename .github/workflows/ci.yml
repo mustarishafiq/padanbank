@@ -7,11 +7,13 @@ jobs:
     services:
       postgres:
         image: postgres:16-alpine
-        env: { POSTGRES_DB: padanbank_test, POSTGRES_USER: padanbank, POSTGRES_PASSWORD: padanbank }
+        env: { POSTGRES_PASSWORD: postgres }
         ports: ["5432:5432"]
-        options: --health-cmd "pg_isready -U padanbank" --health-interval 2s --health-retries 20
+        options: --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 20
     steps:
       - uses: actions/checkout@v4
+      - run: psql -v ON_ERROR_STOP=1 -f docker/db-init.sql -c 'CREATE DATABASE padanbank_test OWNER padanbank'
+        env: { PGHOST: 127.0.0.1, PGUSER: postgres, PGPASSWORD: postgres }
       - uses: shivammathur/setup-php@v2
         with: { php-version: "8.3", extensions: "pdo_pgsql, intl, zip", coverage: none }
       - uses: actions/setup-node@v4

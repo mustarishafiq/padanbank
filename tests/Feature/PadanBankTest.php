@@ -58,7 +58,7 @@ class PadanBankTest extends TestCase
         $this->invoices('INV-1001,Ali,01/10/2026,50.00');
         $import = $this->invoices('INV-1001,Ali,01/10/2026,99.00');
         $this->assertSame([0, 0, 1], [$import->added, $import->duplicates, count($import->row_errors)]);
-        $this->assertSame(5000, Invoice::first()->amount_sen);
+        $this->assertSame(5000, Invoice::oldest('id')->first()->amount_sen);
     }
 
     public function test_wrong_file_fails_with_a_reason(): void
@@ -87,11 +87,11 @@ class PadanBankTest extends TestCase
     {
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG SITI INV1001,500.00');
-        $id = Pairing::first()->id;
+        $id = Pairing::oldest('id')->first()->id;
         $this->post("/padanan/{$id}/sahkan");
         $this->post("/padanan/{$id}/batal")->assertSessionHas('notice');
 
-        $this->assertSame(0, Invoice::first()->paid_sen);
+        $this->assertSame(0, Invoice::oldest('id')->first()->paid_sen);
         $this->assertSame(0, PayerAlias::count());
         $this->assertSame('suggested', Pairing::sole()->status);
         $this->assertSame(2, AuditLog::count());
@@ -101,7 +101,7 @@ class PadanBankTest extends TestCase
     {
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG INV1001,500.00');
-        $this->post('/padanan/'.Pairing::first()->id.'/tolak');
+        $this->post('/padanan/'.Pairing::oldest('id')->first()->id.'/tolak');
         $this->assertSame(0, Pairing::where('status', 'suggested')->count());
     }
 
@@ -109,7 +109,7 @@ class PadanBankTest extends TestCase
     {
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG X,200.00', '06/10/2026,IBG Y,300.00');
-        $invoice = Invoice::first();
+        $invoice = Invoice::oldest('id')->first();
         foreach (BankTransaction::orderBy('id')->get() as $n => $t) {
             $this->post("/bayaran/{$t->id}/padan", ['invoices' => [$invoice->id]])->assertSessionHas('notice');
             $this->assertSame([30000, 0][$n], $invoice->refresh()->balanceSen());
@@ -120,23 +120,23 @@ class PadanBankTest extends TestCase
     {
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG INV1001,500.00');
-        $stale = Pairing::first();
+        $stale = Pairing::oldest('id')->first();
         $this->post("/padanan/{$stale->id}/sahkan");
 
         $this->from('/')->post("/padanan/{$stale->id}/sahkan")->assertRedirect('/')->assertSessionHas('problem');
-        $this->assertSame(50000, Invoice::first()->paid_sen);
+        $this->assertSame(50000, Invoice::oldest('id')->first()->paid_sen);
     }
 
     public function test_paid_invoice_cannot_be_used_again(): void
     {
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG INV1001,500.00', '06/10/2026,LAIN,500.00');
-        $this->post('/padanan/'.Pairing::first()->id.'/sahkan');
+        $this->post('/padanan/'.Pairing::oldest('id')->first()->id.'/sahkan');
         $other = BankTransaction::firstWhere('description', 'LAIN');
 
         $this->expectException(LedgerConflict::class);
         try {
-            app(Ledger::class)->pairManually($other, [Invoice::first()->id], $this->user);
+            app(Ledger::class)->pairManually($other, [Invoice::oldest('id')->first()->id], $this->user);
         } finally {
             $this->assertSame(1, Pairing::count());
         }
@@ -180,14 +180,14 @@ class PadanBankTest extends TestCase
     {
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG INV1001,500.00');
-        $txn = BankTransaction::first();
+        $txn = BankTransaction::oldest('id')->first();
         $this->post("/bayaran/{$txn->id}/asingkan", ['sebab' => 'tak wujud'])->assertSessionHasErrors('sebab');
         $this->post("/bayaran/{$txn->id}/asingkan", ['sebab' => 'pindahan', 'nota' => 'Dari akaun simpanan'])->assertSessionHas('notice');
 
         $this->assertSame(0, Pairing::count());
         $this->get('/semakan?tab=asing')->assertInertia(fn ($p) => $p->where('counts.asing.count', 1)->where('counts.merah.count', 0)->where('rows.data.0.aside.note', 'Dari akaun simpanan'));
         $this->get('/')->assertInertia(fn ($p) => $p->where('aside.sen', 50000)->where('flow.merah.sen', 0));
-        $this->from('/')->post("/bayaran/{$txn->id}/padan", ['invoices' => [Invoice::first()->id]])->assertSessionHas('problem');
+        $this->from('/')->post("/bayaran/{$txn->id}/padan", ['invoices' => [Invoice::oldest('id')->first()->id]])->assertSessionHas('problem');
         $this->from('/')->post("/bayaran/{$txn->id}/asingkan", ['sebab' => 'lain'])->assertSessionHas('problem');
 
         $this->post("/bayaran/{$txn->id}/kembalikan")->assertSessionHas('notice');
@@ -198,19 +198,19 @@ class PadanBankTest extends TestCase
     {
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG INV1001,500.00');
-        $this->post('/padanan/'.Pairing::first()->id.'/sahkan');
-        $this->from('/')->post('/bayaran/'.BankTransaction::first()->id.'/asingkan', ['sebab' => 'lain'])->assertSessionHas('problem');
-        $this->assertNull(BankTransaction::first()->set_aside_at);
+        $this->post('/padanan/'.Pairing::oldest('id')->first()->id.'/sahkan');
+        $this->from('/')->post('/bayaran/'.BankTransaction::oldest('id')->first()->id.'/asingkan', ['sebab' => 'lain'])->assertSessionHas('problem');
+        $this->assertNull(BankTransaction::oldest('id')->first()->set_aside_at);
     }
 
     public function test_small_shortfall_can_be_closed_and_undone(): void
     {
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG INV1001,499.00');
-        $id = Pairing::first()->id;
+        $id = Pairing::oldest('id')->first()->id;
         $this->post("/padanan/{$id}/sahkan", ['tutup_baki' => true])->assertSessionHas('notice');
 
-        $invoice = Invoice::first();
+        $invoice = Invoice::oldest('id')->first();
         $this->assertSame([49900, 100, 0], [$invoice->paid_sen, $invoice->written_off_sen, $invoice->balance_sen]);
         $this->get('/')->assertInertia(fn ($p) => $p->where('invoices.balance', 0)->where('invoices.open', 0)->where('collection.1.balance', 0));
 
@@ -223,21 +223,21 @@ class PadanBankTest extends TestCase
     {
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG INV1001,498.00');
-        $id = Pairing::first()->id;
+        $id = Pairing::oldest('id')->first()->id;
         $this->post("/padanan/{$id}/sahkan");
-        $this->assertSame(200, Invoice::first()->balance_sen);
+        $this->assertSame(200, Invoice::oldest('id')->first()->balance_sen);
         $this->post("/padanan/{$id}/tutup-baki")->assertSessionHas('notice');
-        $this->assertSame(0, Invoice::first()->balance_sen);
+        $this->assertSame(0, Invoice::oldest('id')->first()->balance_sen);
         $this->from('/')->post("/padanan/{$id}/tutup-baki")->assertSessionHas('problem');
-        $this->assertSame(200, Invoice::first()->written_off_sen);
+        $this->assertSame(200, Invoice::oldest('id')->first()->written_off_sen);
     }
 
     public function test_real_debt_cannot_be_closed_and_nothing_is_half_saved(): void
     {
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG KEDAI MAJU INV1001,497.99');
-        $this->from('/')->post('/padanan/'.Pairing::first()->id.'/sahkan', ['tutup_baki' => true])->assertSessionHas('problem');
-        $this->assertSame(0, Invoice::first()->paid_sen);
+        $this->from('/')->post('/padanan/'.Pairing::oldest('id')->first()->id.'/sahkan', ['tutup_baki' => true])->assertSessionHas('problem');
+        $this->assertSame(0, Invoice::oldest('id')->first()->paid_sen);
         $this->assertSame('suggested', Pairing::sole()->status);
     }
 
@@ -263,7 +263,7 @@ class PadanBankTest extends TestCase
     {
         $this->invoices('INV-1001,Kedai Maju,01/09/2026,500.00', 'INV-1002,Kedai Lama,20/06/2026,80.00');
         $this->bank('05/09/2026,IBG INV1001,200.00', '20/09/2026,TIDAK DIKENALI,70.00', '02/10/2026,LAIN,30.00');
-        $this->post('/bayaran/'.BankTransaction::first()->id.'/padan', ['invoices' => [Invoice::first()->id]]);
+        $this->post('/bayaran/'.BankTransaction::oldest('id')->first()->id.'/padan', ['invoices' => [Invoice::oldest('id')->first()->id]]);
 
         $this->get('/')->assertInertia(fn ($page) => $page
             ->where('flow.sah', ['count' => 1, 'sen' => 20000])

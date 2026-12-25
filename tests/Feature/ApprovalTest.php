@@ -4,10 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\AuditLog;
 use App\Models\BankTransaction;
+use App\Models\Company;
 use App\Models\Invoice;
 use App\Models\Pairing;
 use App\Models\PayerAlias;
-use App\Models\Setting;
 use App\Models\User;
 use App\Support\Role;
 use Illuminate\Database\QueryException;
@@ -20,16 +20,16 @@ class ApprovalTest extends TestCase
 
     private function person(Role $role): User
     {
-        return User::factory()->create(['role' => $role]);
+        return User::factory()->member($role)->create();
     }
 
     /** Had RM1,000. Satu bayaran RM5,000 dimohon oleh staff. */
     private function pending(): Pairing
     {
-        Setting::whereKey(1)->update(['approval_limit_sen' => 100_000]);
+        $this->company->update(['approval_limit_sen' => 100_000]);
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,5000.00');
         $this->bank('05/10/2026,IBG KEDAI MAJU INV1001,5000.00');
-        $this->post('/padanan/'.Pairing::first()->id.'/sahkan')->assertSessionHas('notice');
+        $this->post('/padanan/'.Pairing::oldest('id')->first()->id.'/sahkan')->assertSessionHas('notice');
 
         return Pairing::sole();
     }
@@ -38,7 +38,7 @@ class ApprovalTest extends TestCase
     {
         $pairing = $this->pending();
         $this->assertSame(['pending', $this->user->id], [$pairing->status, $pairing->requested_by]);
-        $this->assertSame(500_000, Invoice::first()->balance_sen);
+        $this->assertSame(500_000, Invoice::oldest('id')->first()->balance_sen);
         $this->assertSame(0, PayerAlias::count());
         $this->get('/')->assertInertia(fn ($p) => $p->where('flow.tunggu.sen', 500_000)->where('flow.sah.sen', 0));
         $this->get('/kelulusan')->assertInertia(fn ($p) => $p->where('total.count', 1)->where('rows.data.0.pairing.request.mine', true)->where('to_approve', 0));
@@ -46,7 +46,7 @@ class ApprovalTest extends TestCase
 
     public function test_exactly_the_limit_needs_approval_and_one_sen_less_does_not(): void
     {
-        Setting::whereKey(1)->update(['approval_limit_sen' => 100_000]);
+        $this->company->update(['approval_limit_sen' => 100_000]);
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,1000.00', 'INV-1002,Bakeri Seri,01/10/2026,999.99');
         $this->bank('05/10/2026,IBG INV1001,1000.00', '05/10/2026,IBG INV1002,999.99');
         $this->post('/padanan/sahkan-hijau')->assertSessionHas('notice', '1 padanan disahkan. 1 menunggu kelulusan.');
@@ -62,15 +62,15 @@ class ApprovalTest extends TestCase
 
         $pairing->refresh();
         $this->assertSame(['confirmed', $this->user->id, $boss->id], [$pairing->status, $pairing->requested_by, $pairing->decided_by]);
-        $this->assertSame(0, Invoice::first()->balance_sen);
+        $this->assertSame(0, Invoice::oldest('id')->first()->balance_sen);
         $this->assertSame(1, PayerAlias::count());
         $this->from('/')->post("/padanan/{$pairing->id}/lulus")->assertSessionHas('problem');
-        $this->assertSame(500_000, Invoice::first()->paid_sen);
+        $this->assertSame(500_000, Invoice::oldest('id')->first()->paid_sen);
     }
 
     public function test_nobody_approves_their_own_request_not_even_an_admin(): void
     {
-        $this->user->update(['role' => Role::Admin]);
+        $this->user->membership->update(['role' => Role::Admin]);
         $pairing = $this->pending();
         $this->from('/')->post("/padanan/{$pairing->id}/lulus")->assertSessionHas('problem');
         $this->from('/')->post("/padanan/{$pairing->id}/pulangkan", ['nota' => 'x'])->assertSessionHas('problem');
@@ -101,7 +101,7 @@ class ApprovalTest extends TestCase
         $this->actingAs($this->user)->get('/semakan?tab=merah')->assertInertia(fn ($p) => $p->where('rows.data.0.returned.note', 'Pelanggan salah'));
         $this->get('/invois-terbuka?sen=500000')->assertJsonCount(1);
         // Boleh dimohon semula secara manual.
-        $this->post('/bayaran/'.BankTransaction::first()->id.'/padan', ['invoices' => [Invoice::first()->id]])->assertSessionHas('notice');
+        $this->post('/bayaran/'.BankTransaction::oldest('id')->first()->id.'/padan', ['invoices' => [Invoice::oldest('id')->first()->id]])->assertSessionHas('notice');
         $this->assertSame(1, Pairing::where('status', 'pending')->count());
     }
 
@@ -120,21 +120,21 @@ class ApprovalTest extends TestCase
         $other = BankTransaction::latest('id')->first();
         $this->assertNull($other->pairing);
         $this->get('/invois-terbuka?sen=50000')->assertJsonCount(0);
-        $this->from('/')->post("/bayaran/{$other->id}/padan", ['invoices' => [Invoice::first()->id]])->assertSessionHas('problem');
-        $this->assertSame(0, Invoice::first()->paid_sen);
-        $this->from('/')->post('/bayaran/'.BankTransaction::first()->id.'/asingkan', ['sebab' => 'lain'])->assertSessionHas('problem');
+        $this->from('/')->post("/bayaran/{$other->id}/padan", ['invoices' => [Invoice::oldest('id')->first()->id]])->assertSessionHas('problem');
+        $this->assertSame(0, Invoice::oldest('id')->first()->paid_sen);
+        $this->from('/')->post('/bayaran/'.BankTransaction::oldest('id')->first()->id.'/asingkan', ['sebab' => 'lain'])->assertSessionHas('problem');
     }
 
     public function test_small_balance_choice_survives_until_approval(): void
     {
-        Setting::whereKey(1)->update(['approval_limit_sen' => 100_000]);
+        $this->company->update(['approval_limit_sen' => 100_000]);
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,5000.00');
         $this->bank('05/10/2026,IBG INV1001,4999.00');
-        $id = Pairing::first()->id;
+        $id = Pairing::oldest('id')->first()->id;
         $this->post("/padanan/{$id}/sahkan", ['tutup_baki' => true]);
-        $this->assertSame(0, Invoice::first()->written_off_sen);
+        $this->assertSame(0, Invoice::oldest('id')->first()->written_off_sen);
         $this->actingAs($this->person(Role::Supervisor))->post("/padanan/{$id}/lulus")->assertSessionHas('notice');
-        $this->assertSame([0, 100], [Invoice::first()->balance_sen, Invoice::first()->written_off_sen]);
+        $this->assertSame([0, 100], [Invoice::oldest('id')->first()->balance_sen, Invoice::oldest('id')->first()->written_off_sen]);
     }
 
     public function test_staff_cannot_hide_or_reverse_a_large_payment(): void
@@ -143,14 +143,14 @@ class ApprovalTest extends TestCase
         $boss = $this->person(Role::Supervisor);
         $this->actingAs($boss)->post("/padanan/{$pairing->id}/lulus");
         $this->actingAs($this->user)->from('/')->post("/padanan/{$pairing->id}/batal")->assertSessionHas('problem');
-        $this->assertSame(0, Invoice::first()->balance_sen);
+        $this->assertSame(0, Invoice::oldest('id')->first()->balance_sen);
 
         $this->bank('07/10/2026,CDM TUNAI,9000.00');
         $cash = BankTransaction::latest('id')->first();
         $this->from('/')->post("/bayaran/{$cash->id}/asingkan", ['sebab' => 'lain'])->assertSessionHas('problem');
         $this->actingAs($boss)->post("/bayaran/{$cash->id}/asingkan", ['sebab' => 'lain'])->assertSessionHas('notice');
         $this->post("/padanan/{$pairing->id}/batal")->assertSessionHas('notice');
-        $this->assertSame(500_000, Invoice::first()->balance_sen);
+        $this->assertSame(500_000, Invoice::oldest('id')->first()->balance_sen);
     }
 
     public function test_only_admin_manages_people_and_the_limit(): void
@@ -159,7 +159,7 @@ class ApprovalTest extends TestCase
             $this->actingAs($this->person($role))->get('/pengguna')->assertRedirect('/');
             $this->post('/pengguna/had', ['limit' => '1'])->assertRedirect('/');
         }
-        $this->assertSame(1_000_000, Setting::approvalLimit());
+        $this->assertSame(1_000_000, Company::approvalLimit());
 
         $admin = $this->person(Role::Admin);
         $this->actingAs($admin)->get('/pengguna')->assertOk();
@@ -167,7 +167,7 @@ class ApprovalTest extends TestCase
             $this->post('/pengguna/had', ['limit' => $bad])->assertSessionHasErrors('limit');
         }
         $this->post('/pengguna/had', ['limit' => 'RM2,500.00'])->assertSessionHas('notice');
-        $this->assertSame(250_000, Setting::approvalLimit());
+        $this->assertSame(250_000, Company::approvalLimit());
         $this->assertStringContainsString('RM10,000.00 kepada RM2,500.00', AuditLog::sole()->summary);
     }
 

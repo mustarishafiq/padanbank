@@ -87,7 +87,7 @@ function NewPerson({ roles, onClose }: { roles: Role[]; onClose: () => void }) {
                 <label className="field">Email<input type="email" required value={form.data.email} onChange={(e) => form.setData('email', e.target.value)} />{error('email')}</label>
                 <RolePicker roles={roles} value={form.data.role} onChange={(role) => form.setData('role', role)} />
                 <label className="field">Kata laluan sementara<input required minLength={10} autoComplete="off" value={form.data.password} onChange={(e) => form.setData('password', e.target.value)} />{error('password')}</label>
-                <p className="hint">Mereka perlu menukarnya semasa log masuk pertama.</p>
+                <p className="hint">Mereka perlu menukarnya semasa log masuk pertama. Kalau email ini dah ada akaun di syarikat lain, nama dan kata laluan sedia ada dikekalkan.</p>
             </form>
         </Modal>
     );
@@ -117,7 +117,7 @@ function EditPerson({ person, roles, onClose }: { person: Person; roles: Role[];
             <RolePicker roles={roles} value={form.data.role} onChange={(role) => form.setData('role', role)} />
             <label className="close-balance">
                 <input type="checkbox" checked={form.data.active} onChange={(e) => form.setData('active', e.target.checked)} />
-                <span><b>Akaun aktif</b><small>Kalau dimatikan, mereka terus dilog keluar. Sejarah mereka kekal.</small></span>
+                <span><b>Akses aktif</b><small>Kalau dimatikan, mereka terus tak boleh buka syarikat ini. Sejarah mereka kekal.</small></span>
             </label>
             <button className="text aside-link" onClick={() => go(true)}><Icon name="key" size={20} />Set semula kata laluan</button>
         </Modal>

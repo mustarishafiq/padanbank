@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Jobs\ProcessImport;
 use App\Models\Import;
+use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -33,7 +34,7 @@ class ImportController extends Controller
         $import = Import::create([
             'user_id' => $request->user()->id, 'kind' => $data['kind'],
             'filename' => mb_substr($data['file']->getClientOriginalName(), 0, 200),
-            'path' => $data['file']->store('imports'),
+            'path' => $data['file']->store('imports/'.Tenant::id()),
         ]);
         ProcessImport::dispatch($import);
 

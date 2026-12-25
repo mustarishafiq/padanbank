@@ -6,11 +6,11 @@ use App\Actions\Ledger;
 use App\Export\ReconciliationWorkbook;
 use App\Models\AuditLog;
 use App\Models\BankTransaction;
+use App\Models\Company;
 use App\Models\Import;
 use App\Models\Invoice;
 use App\Models\Pairing;
 use App\Models\PayerAlias;
-use App\Models\Setting;
 use App\Models\User;
 use App\Support\PaymentFilter;
 use App\Support\SetAsideReason;
@@ -40,8 +40,8 @@ class ReviewController extends Controller
             'months' => fn () => BankTransaction::selectRaw("DISTINCT to_char(date, 'YYYY-MM') AS month")->orderBy('month')->pluck('month'),
             'reasons' => fn () => array_map(fn ($r) => ['key' => $r->value, 'label' => $r->label()], SetAsideReason::cases()),
             'waiting' => fn () => Pairing::where('status', 'pending')->count(),
-            'large' => fn () => $filter->apply(self::tab('hijau'))->where('amount_sen', '>=', Setting::approvalLimit())->count(),
-            'approval_limit' => fn () => Setting::approvalLimit(),
+            'large' => fn () => $filter->apply(self::tab('hijau'))->where('amount_sen', '>=', Company::approvalLimit())->count(),
+            'approval_limit' => fn () => Company::approvalLimit(),
             'model_rate' => AccuracyController::rate(),
             'write_off_limit' => Ledger::MAX_WRITE_OFF,
             'counts' => fn () => collect(self::TABS)->mapWithKeys(fn ($t) => [$t => [
@@ -65,7 +65,7 @@ class ReviewController extends Controller
 
         return Inertia::render('Approvals', [
             'total' => fn () => ['count' => $waiting()->count(), 'sen' => (int) $waiting()->sum('amount_sen')],
-            'approval_limit' => fn () => Setting::approvalLimit(),
+            'approval_limit' => fn () => Company::approvalLimit(),
             'model_rate' => AccuracyController::rate(),
             'write_off_limit' => Ledger::MAX_WRITE_OFF,
             'rows' => fn () => $waiting()->with(self::WITH)
@@ -95,7 +95,7 @@ class ReviewController extends Controller
     public function history(): Response
     {
         return Inertia::render('History', ['logs' => AuditLog::with('user:id,name')->latest('id')->paginate(50)
-            ->through(fn ($l) => [...$l->only('id', 'action', 'summary'), 'by' => $l->user->name, 'day' => $l->created_at->format('d/m/Y'), 'time' => $l->created_at->format('H:i')])]);
+            ->through(fn ($l) => [...$l->only('id', 'action', 'summary'), 'by' => $l->user?->name ?? 'Sistem luar', 'day' => $l->created_at->format('d/m/Y'), 'time' => $l->created_at->format('H:i')])]);
     }
 
     public function export(): BinaryFileResponse

@@ -26,6 +26,21 @@ class Invoice extends Model
         $q->open()->whereDoesntHave('pairings', fn ($p) => $p->where('status', 'pending'));
     }
 
+    /** Bentuk yang dilihat oleh sistem luar, melalui API dan webhook. */
+    public function forApi(): array
+    {
+        $balance = $this->balanceSen();
+
+        return [
+            ...$this->only('number', 'customer', 'date', 'amount_sen', 'paid_sen', 'written_off_sen'), 'balance_sen' => $balance,
+            'status' => match (true) {
+                $balance === 0 => 'paid',
+                $balance < $this->amount_sen => 'partial',
+                default => 'open',
+            },
+        ];
+    }
+
     public function pairings(): BelongsToMany
     {
         return $this->belongsToMany(Pairing::class);

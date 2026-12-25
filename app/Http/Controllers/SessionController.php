@@ -14,8 +14,8 @@ class SessionController extends Controller
 {
     public function create(): Response
     {
-        return Inertia::render('Login', ['demo' => app()->isLocal() ? User::whereIn('email', ['aina@contoh.test', 'badrul@contoh.test', 'citra@contoh.test'])->orderBy('id')->get()
-            ->map(fn (User $u) => [...$u->only('name', 'email'), 'role' => $u->role->label()]) : []]);
+        return Inertia::render('Login', ['demo' => app()->isLocal() ? User::whereIn('email', ['aina@contoh.test', 'badrul@contoh.test', 'citra@contoh.test'])->with('memberships')->orderBy('id')->get()
+            ->map(fn (User $u) => [...$u->only('name', 'email'), 'role' => $u->memberships->sortBy('id')->first()?->role->label()]) : []]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -25,7 +25,7 @@ class SessionController extends Controller
             ['email.*' => 'Masukkan alamat email yang sah.', 'password.*' => 'Masukkan kata laluan.'],
         );
 
-        if (! Auth::attempt([...$credentials, 'active' => true])) {
+        if (! Auth::attempt([...$credentials, fn ($q) => $q->whereHas('memberships', fn ($m) => $m->where('active', true))])) {
             throw ValidationException::withMessages(['email' => 'Email atau kata laluan tak sepadan.']);
         }
         $request->session()->regenerate();

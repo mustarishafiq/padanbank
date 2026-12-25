@@ -5,7 +5,7 @@ import type { Page } from '../types';
 
 type Log = { id: number; action: string; summary: string; by: string; day: string; time: string };
 
-const icons: Record<string, [IconName, string]> = { sahkan: ['check', 'sah'], tolak: ['close', 'merah'], batal: ['undo', 'kuning'], 'padan manual': ['link', 'hijau'], asingkan: ['aside', 'asing'], kembalikan: ['undo', 'kuning'], mohon: ['wait', 'tunggu'], lulus: ['approve', 'sah'], pulangkan: ['undo', 'merah'], 'tarik balik': ['undo', 'kuning'], pengguna: ['team', 'asing'], 'had kelulusan': ['approve', 'asing'], 'tutup baki': ['coin', 'hijau'] };
+const icons: Record<string, [IconName, string]> = { sahkan: ['check', 'sah'], tolak: ['close', 'merah'], batal: ['undo', 'kuning'], 'padan manual': ['link', 'hijau'], asingkan: ['aside', 'asing'], kembalikan: ['undo', 'kuning'], mohon: ['wait', 'tunggu'], lulus: ['approve', 'sah'], pulangkan: ['undo', 'merah'], 'tarik balik': ['undo', 'kuning'], pengguna: ['team', 'asing'], 'had kelulusan': ['approve', 'asing'], 'tutup baki': ['coin', 'hijau'], api: ['plug', 'hijau'], sambungan: ['plug', 'asing'], syarikat: ['shop', 'asing'] };
 
 export default function History({ logs }: { logs: Page<Log> }) {
     const days = [...new Set(logs.data.map((l) => l.day))];

@@ -14,14 +14,14 @@ services:
     healthcheck: { test: ["CMD", "curl", "-fsS", "http://localhost:8000/up"], interval: 3s, retries: 20 }
   worker:
     image: padanbank
-    command: php artisan queue:work --sleep=1
+    command: php artisan queue:work --queue=default,webhooks --sleep=1
     environment: { <<: *env, SETUP: "0" }
     volumes: ["uploads:/app/storage/app"]
     healthcheck: { disable: true }
     depends_on: { app: { condition: service_healthy } }
   db:
     image: postgres:16-alpine
-    environment: { POSTGRES_DB: padanbank, POSTGRES_USER: padanbank, POSTGRES_PASSWORD: padanbank }
-    volumes: ["db:/var/lib/postgresql/data"]
-    healthcheck: { test: ["CMD-SHELL", "pg_isready -U padanbank"], interval: 2s, retries: 20 }
+    environment: { POSTGRES_PASSWORD: demo-sahaja, PGPASSWORD: demo-sahaja }
+    volumes: ["db:/var/lib/postgresql/data", "./docker/db-init.sql:/docker-entrypoint-initdb.d/padanbank.sql:ro"]
+    healthcheck: { test: ["CMD-SHELL", "psql -h 127.0.0.1 -U postgres -d padanbank -c 'SELECT 1'"], interval: 2s, retries: 20 }
 volumes: { db: {}, uploads: {} }
