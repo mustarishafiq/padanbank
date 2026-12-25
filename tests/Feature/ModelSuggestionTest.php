@@ -22,32 +22,32 @@ class ModelSuggestionTest extends TestCase
     public function test_model_suggestion_waits_for_a_person_and_teaches_the_name(): void
     {
         $p = $this->suggested();
-        $this->assertSame([true, 'kuning', 'suggested'], [$p->by_model, $p->band, $p->status]);
-        $this->get('/semakan?tab=kuning')->assertInertia(fn ($page) => $page->where('rows.data.0.pairing.by_model', true));
-        $this->post('/padanan/sahkan-hijau');
+        $this->assertSame([true, 'review', 'suggested'], [$p->by_model, $p->band, $p->status]);
+        $this->get('/review?tab=review')->assertInertia(fn ($page) => $page->where('rows.data.0.pairing.by_model', true));
+        $this->post('/matches/confirm-all');
         $this->assertSame('suggested', $p->refresh()->status);
 
-        $this->post("/padanan/{$p->id}/sahkan")->assertSessionHas('notice');
-        $this->get('/ketepatan')->assertInertia(fn ($page) => $page->where('live.model', ['accepted' => 1, 'rejected' => 0])->where('live.rules.accepted', 0)->has('report.results.yuran.ingat.gabungan'));
+        $this->post("/matches/{$p->id}/confirm")->assertSessionHas('notice');
+        $this->get('/accuracy')->assertInertia(fn ($page) => $page->where('live.model', ['accepted' => 1, 'rejected' => 0])->where('live.rules.accepted', 0)->has('report.results.fees.later.combined'));
 
-        // Lain kali nama itu dah dikenali, jadi peraturan yang mencadang.
+        // Next time the name is known, so the rules make the suggestion.
         $this->invoices('INV-1002,Kedai Maju,01/11/2026,888.00');
         $this->bank('05/11/2026,IBG SITI ROSNAH,888.00');
         $next = Pairing::latest('id')->first();
-        $this->assertSame([false, 'hijau'], [$next->by_model, $next->band]);
+        $this->assertSame([false, 'certain'], [$next->by_model, $next->band]);
     }
 
     public function test_rejected_model_suggestion_does_not_return(): void
     {
-        $this->post("/padanan/{$this->suggested()->id}/tolak");
+        $this->post("/matches/{$this->suggested()->id}/reject");
         $this->assertSame('rejected', Pairing::sole()->status);
-        $this->get('/ketepatan')->assertInertia(fn ($page) => $page->where('live.model.rejected', 1));
+        $this->get('/accuracy')->assertInertia(fn ($page) => $page->where('live.model.rejected', 1));
     }
 
     public function test_database_refuses_a_certain_model_suggestion(): void
     {
         $p = $this->suggested();
         $this->expectException(QueryException::class);
-        $p->update(['band' => 'hijau']);
+        $p->update(['band' => 'certain']);
     }
 }

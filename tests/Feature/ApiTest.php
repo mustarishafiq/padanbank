@@ -26,7 +26,7 @@ class ApiTest extends TestCase
     private function key(?Company $company = null): array
     {
         $plain = 'pb_'.fake()->unique()->regexify('[a-z]{40}');
-        ApiToken::create(['company_id' => $company->id ?? $this->company->id, 'created_by' => $this->user->id, 'name' => 'Sistem invois', 'hash' => ApiToken::hash($plain), 'hint' => substr($plain, -4)]);
+        ApiToken::create(['company_id' => $company->id ?? $this->company->id, 'created_by' => $this->user->id, 'name' => 'Invoice system', 'hash' => ApiToken::hash($plain), 'hint' => substr($plain, -4)]);
 
         return ['Authorization' => "Bearer {$plain}"];
     }
@@ -39,14 +39,14 @@ class ApiTest extends TestCase
     private function hook(): void
     {
         config(['services.webhooks.allow_private' => true]);
-        Webhook::create(['url' => 'http://127.0.0.1:9/terima', 'secret' => 'rahsia']);
+        Webhook::create(['url' => 'http://127.0.0.1:9/receive', 'secret' => 'secret']);
     }
 
     public function test_key_is_required_and_stops_working_when_revoked(): void
     {
         $key = $this->key();
         $this->getJson('/api/v1/invoices')->assertUnauthorized();
-        $this->get('/api/v1/invoices', ['Authorization' => 'Bearer pb_salah'])->assertUnauthorized()->assertJsonStructure(['message']);
+        $this->get('/api/v1/invoices', ['Authorization' => 'Bearer pb_wrong'])->assertUnauthorized()->assertJsonStructure(['message']);
         $this->getJson('/api/v1/invoices', $key)->assertOk();
         ApiToken::query()->update(['revoked_at' => now()]);
         $this->getJson('/api/v1/invoices', $key)->assertUnauthorized();
@@ -59,8 +59,8 @@ class ApiTest extends TestCase
         $this->assertSame(['created', 'created'], $send(self::row('INV-1'), self::row('INV-2')));
         $this->assertSame(['exists', 'created', 'conflict'], $send(self::row('INV-1'), self::row('INV-3'), self::row('INV-2', 99)));
         $this->assertSame([3, 50_000], [Invoice::count(), Invoice::firstWhere('number', 'INV-2')->amount_sen]);
-        $this->assertSame(['1 invois baru diterima daripada "Sistem invois"', null], array_values(AuditLog::latest('id')->first()->only('summary', 'user_id')));
-        $this->actingAs($this->user)->get('/sejarah')->assertInertia(fn ($p) => $p->where('logs.data.0.by', 'Sistem luar'));
+        $this->assertSame(['Received 1 new invoice from "Invoice system"', null], array_values(AuditLog::latest('id')->first()->only('summary', 'user_id')));
+        $this->actingAs($this->user)->get('/history')->assertInertia(fn ($p) => $p->where('logs.data.0.by', 'Other system'));
     }
 
     public function test_bad_rows_reject_the_whole_request(): void
@@ -81,7 +81,7 @@ class ApiTest extends TestCase
         $key = $this->key();
         $this->bank('05/10/2026,IBG KEDAI MAJU INV/2026/001,300.00');
         $this->postJson('/api/v1/invoices', ['invoices' => [self::row('INV/2026/001'), self::row('INV-9')]], $key)->assertOk();
-        $this->post('/padanan/'.Pairing::sole()->id.'/sahkan');
+        $this->post('/matches/'.Pairing::sole()->id.'/confirm');
         $this->getJson('/api/v1/invoices/INV/2026/001', $key)->assertOk()->assertExactJson(['data' => [
             ...self::row('INV/2026/001'), 'paid_sen' => 30_000, 'written_off_sen' => 0, 'balance_sen' => 20_000, 'status' => 'partial',
         ]]);
@@ -106,7 +106,7 @@ class ApiTest extends TestCase
 
     public function test_key_only_reaches_its_own_company(): void
     {
-        $other = Company::create(['name' => 'Butik Lain']);
+        $other = Company::create(['name' => 'Other Shop']);
         $mine = $this->key();
         $theirs = $this->key($other);
         $this->postJson('/api/v1/invoices', ['invoices' => [self::row('INV-1')], 'company_id' => $other->id], $mine)->assertOk();
@@ -132,17 +132,17 @@ class ApiTest extends TestCase
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG KEDAI MAJU INV1001,498.50');
         $id = Pairing::sole()->id;
-        $this->post("/padanan/{$id}/sahkan");
-        Http::assertNothingSent(); // masih ada baki
-        $this->post("/padanan/{$id}/tutup-baki")->assertSessionHas('notice');
-        $this->post("/padanan/{$id}/batal")->assertSessionHas('notice');
+        $this->post("/matches/{$id}/confirm");
+        Http::assertNothingSent(); // a balance is left
+        $this->post("/matches/{$id}/close-balance")->assertSessionHas('notice');
+        $this->post("/matches/{$id}/undo")->assertSessionHas('notice');
 
         $sent = Http::recorded()->map(fn ($pair) => $pair[0]);
         $this->assertSame(['invoice.paid', 'invoice.reopened'], $sent->map(fn ($r) => $r['type'])->all());
         $this->assertSame([['paid', 49_850, 150], ['open', 0, 0]], $sent->map(fn ($r) => [$r['invoice']['status'], $r['invoice']['paid_sen'], $r['invoice']['written_off_sen']])->all());
         $this->assertGreaterThan($sent[0]['sequence'], $sent[1]['sequence']);
         preg_match('/^t=(\d+),v1=(\w{64})$/', $sent[0]->header('X-PadanBank-Signature')[0], $m);
-        $this->assertSame(hash_hmac('sha256', $m[1].'.'.$sent[0]->body(), 'rahsia'), $m[2]);
+        $this->assertSame(hash_hmac('sha256', $m[1].'.'.$sent[0]->body(), 'secret'), $m[2]);
         $this->assertSame(2, WebhookDelivery::where('status', 'delivered')->count());
     }
 
@@ -154,7 +154,7 @@ class ApiTest extends TestCase
         $this->bank('05/10/2026,IBG KEDAI MAJU INV1001,500.00');
         config(['queue.default' => 'database']);
         DB::beginTransaction();
-        $this->post('/padanan/'.Pairing::sole()->id.'/sahkan');
+        $this->post('/matches/'.Pairing::sole()->id.'/confirm');
         $this->assertSame([1, 1], [WebhookDelivery::count(), DB::table('jobs')->where('queue', 'webhooks')->count()]);
         DB::rollBack();
         $this->assertSame([0, 0], [WebhookDelivery::count(), DB::table('jobs')->count()]);
@@ -168,7 +168,7 @@ class ApiTest extends TestCase
             return Http::response('', $down ? 500 : 200);
         });
         $this->user->membership->update(['role' => Role::Admin]);
-        $this->actingAs($this->user)->post('/sambungan/webhook/uji');
+        $this->actingAs($this->user)->post('/integrations/webhook/test');
         $delivery = WebhookDelivery::sole();
         $this->assertSame(['pending', 1, 500], [$delivery->status, $delivery->attempts, $delivery->response_code]);
         for ($i = 0; $i < 9; $i++) {
@@ -177,9 +177,9 @@ class ApiTest extends TestCase
         $this->assertSame(['failed', 6], [$delivery->refresh()->status, $delivery->attempts]);
 
         $down = false;
-        $this->post("/sambungan/penghantaran/{$delivery->id}/semula")->assertSessionHas('notice');
+        $this->post("/integrations/deliveries/{$delivery->id}/retry")->assertSessionHas('notice');
         $this->assertSame(['delivered', 1, null], [$delivery->refresh()->status, $delivery->attempts, $delivery->error]);
-        $this->from('/')->post("/sambungan/penghantaran/{$delivery->id}/semula")->assertSessionHas('problem');
+        $this->from('/')->post("/integrations/deliveries/{$delivery->id}/retry")->assertSessionHas('problem');
     }
 
     public function test_webhook_cannot_reach_the_internal_network(): void
@@ -193,44 +193,44 @@ class ApiTest extends TestCase
         }
 
         $this->user->membership->update(['role' => Role::Admin]);
-        $this->actingAs($this->user)->from('/sambungan');
-        foreach (['http://8.8.8.8/x', 'https://127.0.0.1/x', 'https://localhost/x', 'https://[::1]/x', 'https://2130706433/x', 'https://a:b@8.8.8.8/x', 'ftp://8.8.8.8', 'bukan alamat'] as $url) {
-            $this->post('/sambungan/webhook', ['url' => $url])->assertSessionHasErrors('url');
+        $this->actingAs($this->user)->from('/integrations');
+        foreach (['http://8.8.8.8/x', 'https://127.0.0.1/x', 'https://localhost/x', 'https://[::1]/x', 'https://2130706433/x', 'https://a:b@8.8.8.8/x', 'ftp://8.8.8.8', 'not an address'] as $url) {
+            $this->post('/integrations/webhook', ['url' => $url])->assertSessionHasErrors('url');
         }
         $this->assertSame(0, Webhook::count());
-        $this->post('/sambungan/webhook', ['url' => 'https://8.8.8.8/x'])->assertSessionHasNoErrors();
+        $this->post('/integrations/webhook', ['url' => 'https://8.8.8.8/x'])->assertSessionHasNoErrors();
 
-        // Alamat yang jadi dalaman selepas disimpan pun ditolak semasa menghantar.
+        // An address that turns internal after it was saved is also refused when sending.
         Http::fake();
         Webhook::query()->update(['url' => 'https://127.0.0.1/x']);
-        $this->post('/sambungan/webhook/uji');
+        $this->post('/integrations/webhook/test');
         Http::assertNothingSent();
-        $this->assertStringContainsString('rangkaian dalaman', WebhookDelivery::sole()->error);
+        $this->assertStringContainsString('internal network', WebhookDelivery::sole()->error);
     }
 
     public function test_secrets_are_shown_once_and_never_stored_plainly(): void
     {
         $this->user->membership->update(['role' => Role::Admin]);
-        $this->actingAs($this->user)->from('/sambungan')->post('/sambungan/kunci', ['name' => 'Kedai online']);
-        $plain = $this->get('/sambungan')->viewData('page')['props']['fresh']['value'];
-        $this->get('/sambungan')->assertInertia(fn ($p) => $p->where('fresh', null)->where('tokens.0.hint', substr($plain, -4)));
+        $this->actingAs($this->user)->from('/integrations')->post('/integrations/keys', ['name' => 'Online shop']);
+        $plain = $this->get('/integrations')->viewData('page')['props']['fresh']['value'];
+        $this->get('/integrations')->assertInertia(fn ($p) => $p->where('fresh', null)->where('tokens.0.hint', substr($plain, -4)));
         $this->getJson('/api/v1/invoices', ['Authorization' => "Bearer {$plain}"])->assertOk();
         $this->assertStringNotContainsString($plain, json_encode(DB::table('api_tokens')->get()));
 
-        $this->post('/sambungan/webhook', ['url' => 'https://8.8.8.8/x']);
-        $secret = $this->get('/sambungan')->viewData('page')['props']['fresh']['value'];
+        $this->post('/integrations/webhook', ['url' => 'https://8.8.8.8/x']);
+        $secret = $this->get('/integrations')->viewData('page')['props']['fresh']['value'];
         $this->assertNotSame($secret, DB::table('webhooks')->value('secret'));
         $this->assertSame($secret, Webhook::sole()->secret);
     }
 
     public function test_only_admin_of_this_company_manages_keys(): void
     {
-        $this->actingAs($this->user)->get('/sambungan')->assertRedirect('/');
-        $this->post('/sambungan/kunci', ['name' => 'x'])->assertRedirect('/');
+        $this->actingAs($this->user)->get('/integrations')->assertRedirect('/');
+        $this->post('/integrations/keys', ['name' => 'x'])->assertRedirect('/');
         $this->key();
-        $other = Company::create(['name' => 'Butik Lain']);
+        $other = Company::create(['name' => 'Other Shop']);
         $admin = User::factory()->member(Role::Admin, $other)->create();
-        $this->actingAs($admin)->post('/sambungan/kunci/'.ApiToken::sole()->id.'/batal')->assertNotFound();
+        $this->actingAs($admin)->post('/integrations/keys/'.ApiToken::sole()->id.'/revoke')->assertNotFound();
         $this->assertNull(ApiToken::sole()->revoked_at);
         Tenant::use($this->company->id);
     }

@@ -6,7 +6,7 @@ use App\Support\Role;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
-/** Peranan seseorang dalam satu syarikat. Orang yang sama boleh jadi admin di sini dan staff di tempat lain. */
+/** Someone's role in one company. The same person can be an admin here and staff elsewhere. */
 class Membership extends Model
 {
     protected $guarded = [];

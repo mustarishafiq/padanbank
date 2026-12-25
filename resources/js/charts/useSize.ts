@@ -1,6 +1,6 @@
 import { useCallback, useState } from 'react';
 
-/** Ref berbentuk fungsi: carta boleh tiada pada mulanya (tiada data), atau hilang dan muncul semula (paparan jadual). */
+/** A callback ref: the chart may be missing at first (no data), or go away and come back (table view). */
 export default function useSize<T extends HTMLElement>() {
     const [size, setSize] = useState({ width: 0, height: 0 });
     const ref = useCallback((element: T) => {
@@ -11,7 +11,7 @@ export default function useSize<T extends HTMLElement>() {
     return [ref, size] as const;
 }
 
-/** Skala bermula sifar dengan 3-5 langkah bulat. */
+/** A scale from zero with 3-5 round steps. */
 export function ticks(max: number) {
     if (max <= 0) return [0, 100];
     const rough = max / 4;

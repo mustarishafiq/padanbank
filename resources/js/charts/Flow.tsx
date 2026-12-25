@@ -1,7 +1,7 @@
 import { Link } from '@inertiajs/react';
 import { useMemo } from 'react';
 import CountUp from '../parts/CountUp';
-import { rmShort } from '../money';
+import { plural, rmShort } from '../money';
 import { shown, type Status } from '../types';
 import useSize from './useSize';
 
@@ -10,7 +10,7 @@ const STEPS = 36;
 
 type Props = { flow: Record<Status, { count: number; sen: number }> };
 
-/** Bahagi garis ikut jumlah duit. Status yang ada duit sentiasa dapat sekurang-kurangnya satu garis. */
+/** Share lines out by amount of money. A status with money always gets at least one line. */
 function share(flow: Props['flow'], statuses: ReturnType<typeof shown>) {
     const total = statuses.reduce((sum, s) => sum + flow[s.key].sen, 0);
     const counts = statuses.map(({ key }) => (flow[key].sen === 0 ? 0 : Math.max(1, Math.round((flow[key].sen / total) * LINES))));
@@ -19,14 +19,14 @@ function share(flow: Props['flow'], statuses: ReturnType<typeof shown>) {
 }
 
 /**
- * Duit masuk mengalir ke setiap status, dilukis sebagai berkas garis halus yang berpintal seperti ukiran pada wang kertas.
- * Bilangan garis = bahagian duit. Jumlah garis tetap 72, jadi bila data berubah setiap garis meluncur ke tempat baru.
+ * Money flows into each status, drawn as twisted bundles of fine lines like the engraving on a banknote.
+ * Number of lines = share of the money. There are always 72 lines, so when data changes each line glides to its new place.
  */
 export default function Flow({ flow }: Props) {
     const [ref, { width, height }] = useSize<HTMLDivElement>();
-    const down = width > 0 && innerWidth < 640; // telefon: label di bawah, jadi duit mengalir ke bawah
+    const down = width > 0 && innerWidth < 640; // phone: labels sit below, so money flows down
 
-    const waiting = flow.tunggu.count > 0;
+    const waiting = flow.pending.count > 0;
     const statuses = useMemo(() => shown(() => waiting), [waiting]);
 
     const lines = useMemo(() => {
@@ -74,10 +74,10 @@ export default function Flow({ flow }: Props) {
             <ul>
                 {statuses.map(({ key, label }) => (
                     <li key={key}>
-                        <Link href={key === 'tunggu' ? '/kelulusan' : `/semakan?tab=${key}`} className={key}>
+                        <Link href={key === 'pending' ? '/approvals' : `/review?tab=${key}`} className={key}>
                             <span className="label"><i className="dot" />{label}</span>
                             <strong><CountUp value={flow[key].sen} format={rmShort} /></strong>
-                            <span className="count">{flow[key].count} bayaran</span>
+                            <span className="count">{plural(flow[key].count, 'payment')}</span>
                         </Link>
                     </li>
                 ))}

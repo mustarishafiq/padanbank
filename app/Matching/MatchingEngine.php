@@ -5,27 +5,27 @@ namespace App\Matching;
 use App\Support\Money;
 
 /**
- * Padankan duit masuk dengan invois.
+ * Matches money in with invoices.
  *
- * 1. Untuk setiap transaksi, kumpul calon daripada nombor invois, jumlah dan nama.
- * 2. Beri markah pada setiap calon, dan simpan sebabnya.
- * 3. Agih dari markah tertinggi. Satu invois hanya boleh dicadangkan sekali.
+ * 1. For each transaction, collect candidates by invoice number, amount and name.
+ * 2. Score every candidate, and keep the reasons.
+ * 3. Allocate from the highest score down. An invoice is only ever suggested once.
  *
- * Tiada database di sini. Input sama sentiasa beri output sama.
+ * No database here. The same input always gives the same output.
  */
 final class MatchingEngine
 {
-    /** $judge ialah model pilihan. Ia hanya mengisi tempat yang peraturan tak jumpa apa-apa, dan tak pernah memberi "pasti". */
+    /** $judge is an optional model. It only fills in where the rules found nothing, and never answers "certain". */
     public function __construct(private readonly Weights $w = new Weights, private readonly ?Judge $judge = null) {}
 
     /**
      * @param  list<Txn>  $txns
      * @param  list<Bill>  $bills
-     * @param  array<string, list<string>>  $aliases  kunci pembayar -> nama pelanggan (PayerName::customer) yang pernah disahkan
-     * @param  array<int, list<string>>  $rejected  id transaksi -> set invois yang pernah ditolak ("3,7")
-     * @param  list<string>  $settled  nombor invois yang dah habis dibayar, untuk kesan bayaran dua kali
+     * @param  array<string, list<string>>  $aliases  payer key -> customer names (PayerName::customer) confirmed before
+     * @param  array<int, list<string>>  $rejected  transaction id -> sets of invoices rejected before ("3,7")
+     * @param  list<string>  $settled  numbers of fully paid invoices, to spot double payments
      * @param  null|callable(int): void  $progress
-     * @return array<int, Proposal> ikut id transaksi
+     * @return array<int, Proposal> by transaction id
      */
     public function match(array $txns, array $bills, array $aliases = [], array $rejected = [], array $settled = [], ?callable $progress = null): array
     {
@@ -36,7 +36,7 @@ final class MatchingEngine
     }
 
     /**
-     * Pandangan kedua: untuk bayaran yang masih tiada cadangan, tanya model. Semuanya perlu disemak manusia.
+     * A second opinion: for payments still without a suggestion, ask the model. A person must review all of these.
      *
      * @param  array<int, Proposal>  $result
      * @return array<int, Proposal>
@@ -57,17 +57,17 @@ final class MatchingEngine
         return array_map(fn (Proposal $p) => new Proposal($p->txnId, $p->billIds, min(99, $p->score), Band::Review, self::explain($p, $left), $p->differenceSen, byModel: true), $this->assign($left));
     }
 
-    /** Fakta di sebalik cadangan model. Tiada markah, sebab model tak menambah markah satu demi satu. */
+    /** The facts behind a model suggestion. No points, because the model does not add points one by one. */
     private static function explain(Proposal $p, array $candidates): array
     {
         foreach ($candidates as $c) {
             if ($c['txn'] === $p->txnId && $c['bills'] === $p->billIds) {
                 $labels = array_column($c['reasons'], 'label');
                 if ($c['facts']['name'] < 0.6) {
-                    $labels[] = $c['facts']['name'] > 0 ? 'Nama hanya '.(int) round($c['facts']['name'] * 100).'% serupa' : 'Nama pembayar tak dikenali';
+                    $labels[] = $c['facts']['name'] > 0 ? 'Name is only '.(int) round($c['facts']['name'] * 100).'% similar' : 'Payer name is not known';
                 }
                 if ($c['facts']['choices'] == 0) {
-                    $labels[] = 'Tiada invois lain yang sesuai dengan bayaran ini';
+                    $labels[] = 'No other invoice fits this payment';
                 }
 
                 return array_map(fn ($label) => ['label' => $label, 'points' => 0], $labels);
@@ -78,7 +78,7 @@ final class MatchingEngine
     }
 
     /**
-     * Calon dengan markah peraturan dan fakta mentahnya. Yang bawah had kuning dibuang, kecuali $all.
+     * Candidates with their rule score and raw facts. Those below the review limit are dropped, unless $all.
      *
      * @return list<array{txn: int, bills: list<int>, score: int, reasons: list<array{label: string, points: int}>, diff: int, conflict: bool, facts: array<string, float>}>
      */
@@ -113,7 +113,7 @@ final class MatchingEngine
         return $candidates;
     }
 
-    /** Bandingkan setiap calon dengan pesaing terkuatnya: bagi bayaran yang sama, dan bagi invois yang sama. */
+    /** Compares each candidate with its strongest rival: for the same payment, and for the same invoice. */
     public static function addRivals(array $candidates): array
     {
         $perTxn = $perBill = [];
@@ -146,7 +146,7 @@ final class MatchingEngine
         $payer = PayerName::key($txn->description);
         $known = $aliases[$payer] ?? [];
 
-        // Keserupaan dikira sekali bagi setiap pelanggan, bukan setiap invois.
+        // Similarity is worked out once per customer, not once per invoice.
         $similar = [];
         foreach ($customerKeys as $customer => $key) {
             $similar[$customer] = in_array($customer, $known, true) ? 1.0 : PayerName::similarity($payer, $key);
@@ -202,51 +202,51 @@ final class MatchingEngine
         $reasons = [];
         $conflict = false;
 
-        // Nombor invois
+        // Invoice numbers
         if (array_diff($ids, $refs['full']) === []) {
-            $reasons[] = ['label' => count($ids) > 1 ? 'Semua nombor invois ada dalam penyata' : 'Nombor invois ada dalam penyata', 'points' => $w->reference];
+            $reasons[] = ['label' => count($ids) > 1 ? 'All invoice numbers are on the statement' : 'Invoice number is on the statement', 'points' => $w->reference];
             $conflict = count($refs['full']) > count($ids);
         } elseif (array_diff($ids, [...$refs['full'], ...$refs['loose']]) === []) {
-            $reasons[] = ['label' => 'Sebahagian nombor invois ada dalam penyata', 'points' => $w->looseReference];
+            $reasons[] = ['label' => 'Part of the invoice number is on the statement', 'points' => $w->looseReference];
         } elseif ($refs['full'] !== []) {
-            $reasons[] = ['label' => 'Penyata sebut nombor invois lain', 'points' => 0];
+            $reasons[] = ['label' => 'Statement mentions another invoice number', 'points' => 0];
             $conflict = true;
         }
 
         if ($refs['settled']) {
-            $reasons[] = ['label' => 'Penyata sebut invois yang dah dibayar. Mungkin bayaran dua kali', 'points' => 0];
+            $reasons[] = ['label' => 'Statement mentions an invoice already paid. This may be a double payment', 'points' => 0];
             $conflict = true;
         }
 
-        // Jumlah
+        // Amount
         $total = array_sum(array_map(fn (Bill $b) => $b->balanceSen, $bills));
         $diff = $txn->amountSen - $total;
         if ($diff === 0) {
-            $reasons[] = ['label' => count($bills) > 1 ? 'Jumlah '.count($bills).' invois sama tepat dengan bayaran' : 'Jumlah sama tepat', 'points' => $w->amountExact];
+            $reasons[] = ['label' => count($bills) > 1 ? 'Total of '.count($bills).' invoices is exactly the payment' : 'Amount is exactly the same', 'points' => $w->amountExact];
         } else {
             $close = abs($diff) <= $w->closeSen;
-            $reasons[] = ['label' => 'Bayaran '.($diff < 0 ? 'kurang ' : 'lebih ').Money::format(abs($diff)), 'points' => $close ? $w->amountClose : 0];
+            $reasons[] = ['label' => 'Payment is '.Money::format(abs($diff)).($diff < 0 ? ' short' : ' over'), 'points' => $close ? $w->amountClose : 0];
         }
 
-        // Nama: guna pelanggan yang paling kurang serupa, supaya gabungan silang pelanggan tak dapat markah.
+        // Name: use the least similar customer, so a mix of different customers earns no points.
         $keys = array_unique(array_map(fn (Bill $b) => PayerName::customer($b->customer), $bills));
         if (array_diff($keys, $known) === []) {
-            $reasons[] = ['label' => 'Nama pembayar ini pernah disahkan untuk pelanggan yang sama', 'points' => $w->nameRemembered];
+            $reasons[] = ['label' => 'This payer name was confirmed for the same customer before', 'points' => $w->nameRemembered];
         } else {
             $worst = min(array_map(fn ($k) => $similar[$k], $keys));
             if ($worst >= $w->nameFloor) {
-                $reasons[] = ['label' => 'Nama '.(int) round($worst * 100).'% serupa', 'points' => (int) round($w->nameMax * ($worst - $w->nameFloor) / (1 - $w->nameFloor))];
+                $reasons[] = ['label' => 'Name is '.(int) round($worst * 100).'% similar', 'points' => (int) round($w->nameMax * ($worst - $w->nameFloor) / (1 - $w->nameFloor))];
             }
         }
 
-        // Tarikh: jarak dari invois terbaru dalam set.
+        // Date: distance from the newest invoice in the set.
         $latest = max(array_map(fn (Bill $b) => $b->date, $bills));
         $days = (int) round((strtotime($txn->date.' UTC') - strtotime($latest.' UTC')) / 86400);
         if ($days < 0) {
-            $reasons[] = ['label' => 'Dibayar '.abs($days).' hari sebelum tarikh invois', 'points' => $w->paidBeforeInvoice];
+            $reasons[] = ['label' => 'Paid '.abs($days).(abs($days) === 1 ? ' day' : ' days').' before the invoice date', 'points' => $w->paidBeforeInvoice];
         } else {
             $points = (int) round($w->dateMax * max(0, 1 - max(0, $days - 30) / 60));
-            $reasons[] = ['label' => $days === 0 ? 'Dibayar pada hari invois dikeluarkan' : "Dibayar {$days} hari selepas invois", 'points' => $points];
+            $reasons[] = ['label' => $days === 0 ? 'Paid on the invoice date' : "Paid {$days} ".($days === 1 ? 'day' : 'days').' after the invoice', 'points' => $points];
         }
 
         $names = array_map(fn ($k) => $similar[$k], $keys);
@@ -271,10 +271,10 @@ final class MatchingEngine
         return ['txn' => $txn->id, 'bills' => $ids, 'score' => $score, 'reasons' => $reasons, 'diff' => $diff, 'conflict' => $conflict, 'facts' => $facts];
     }
 
-    /** Agih dari markah tertinggi. @return array<int, Proposal> */
+    /** Allocates from the highest score down. @return array<int, Proposal> */
     public function assign(array $candidates): array
     {
-        // Susunan penuh supaya hasil tetap sama setiap kali.
+        // A total order, so the result is the same every time.
         usort($candidates, fn ($a, $b) => [$b['score'], abs($a['diff']), $a['txn'], $a['bills']] <=> [$a['score'], abs($b['diff']), $b['txn'], $b['bills']]);
 
         $perTxn = $perBill = [];
@@ -291,13 +291,13 @@ final class MatchingEngine
                 continue;
             }
 
-            // Saingan: calon lain untuk transaksi ini, atau transaksi lain yang mahukan invois sama.
+            // Rivals: another candidate for this transaction, or another transaction that wants the same invoice.
             $rival = -1;
             foreach ([$perTxn[$c['txn']], ...array_map(fn ($id) => $perBill[$id], $c['bills'])] as $group) {
                 foreach ($group as $j) {
                     if ($j !== $i) {
                         $rival = max($rival, $candidates[$j]['score']);
-                        break; // dah tersusun, yang pertama ialah tertinggi
+                        break; // already sorted, so the first is the highest
                     }
                 }
             }
@@ -305,10 +305,10 @@ final class MatchingEngine
 
             $reasons = $c['reasons'];
             if ($unclear) {
-                $reasons[] = ['label' => 'Ada calon lain yang hampir sama kuat', 'points' => 0];
+                $reasons[] = ['label' => 'Another candidate is almost as strong', 'points' => 0];
             }
 
-            // Hijau hanya kalau jumlah tepat, tiada percanggahan, dan tiada saingan rapat.
+            // Certain only if the amount is exact, nothing conflicts, and there is no close rival.
             $green = $c['score'] >= $this->w->green && $c['diff'] === 0 && ! $c['conflict'] && ! $unclear;
 
             $result[$c['txn']] = new Proposal($c['txn'], $c['bills'], (int) floor($c['score']), $green ? Band::Certain : Band::Review, $reasons, $c['diff']);
@@ -321,7 +321,7 @@ final class MatchingEngine
     }
 
     /**
-     * Gabungan 2 hingga N invois pelanggan yang sama yang jumlahnya tepat.
+     * Combinations of 2 to N invoices of the same customer whose total is exact.
      *
      * @param  list<Bill>  $bills
      * @return list<list<Bill>>
@@ -330,7 +330,7 @@ final class MatchingEngine
     {
         $pool = array_values(array_filter($bills, fn (Bill $b) => $b->balanceSen < $target));
         usort($pool, fn ($a, $b) => [$a->date, $a->id] <=> [$b->date, $b->id]);
-        $pool = array_slice($pool, 0, $this->w->maxPool); // had kerja: invois paling lama dulu
+        $pool = array_slice($pool, 0, $this->w->maxPool); // work limit: oldest invoices first
         $found = [];
 
         $walk = function (int $start, int $left, array $picked) use (&$walk, &$found, $pool) {

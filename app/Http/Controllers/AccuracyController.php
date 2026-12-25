@@ -11,7 +11,7 @@ class AccuracyController extends Controller
     public function __invoke(): Response
     {
         return Inertia::render('Accuracy', [
-            // Dijana oleh `php artisan padan:train`, jadi halaman ini tak perlu melatih apa-apa.
+            // Produced by `php artisan padan:train`, so this page never has to train anything.
             'report' => self::report(),
             'live' => fn () => array_map(fn (bool $byModel) => [
                 'accepted' => Pairing::whereNotNull('band')->where('by_model', $byModel)->whereIn('status', ['confirmed', 'pending'])->count(),
@@ -20,14 +20,14 @@ class AccuracyController extends Controller
         ]);
     }
 
-    /** Daripada 10 cadangan model dalam data ujian, berapa yang betul. Diukur, bukan anggaran model sendiri. */
+    /** Of 10 model suggestions in the test data, how many were right. Measured, not the model's own estimate. */
     public static function rate(): int
     {
         $right = $wrong = 0;
-        foreach (['biasa', 'kotor'] as $world) {
+        foreach (['normal', 'messy'] as $world) {
             foreach (self::report()['results'][$world] as $ways) {
-                $right += $ways['gabungan']['added_right'];
-                $wrong += $ways['gabungan']['added_wrong'];
+                $right += $ways['combined']['added_right'];
+                $wrong += $ways['combined']['added_wrong'];
             }
         }
 

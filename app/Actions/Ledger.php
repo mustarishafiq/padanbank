@@ -17,8 +17,8 @@ use App\Support\Tenant;
 use Illuminate\Support\Facades\DB;
 
 /**
- * Semua perubahan pada padanan lalu di sini. Setiap satu berjalan dalam satu transaction,
- * kunci baris yang terlibat, dan tulis audit log bersama-sama perubahannya.
+ * Every change to a match goes through here. Each one runs in one transaction,
+ * locks the rows involved, and writes the audit log together with the change.
  */
 final class Ledger
 {
@@ -26,12 +26,12 @@ final class Ledger
 
     public const LOCK = 7201;
 
-    private const STALE = 'Padanan ini dah berubah atau dah diputuskan orang lain. Senarai telah dikemas kini.';
+    private const STALE = 'This match has changed or someone else already decided it. The list is now up to date.';
 
-    /** Baki terbesar yang boleh ditutup tanpa bayaran: RM2.00. Melebihi ini ialah hutang, bukan caj bank. */
+    /** The largest balance that can be closed without a payment: RM2.00. Above this it is a debt, not a bank fee. */
     public const MAX_WRITE_OFF = 200;
 
-    /** @return bool false kalau jumlahnya besar, dan padanan kini menunggu kelulusan orang lain */
+    /** @return bool false if the amount is large, and the match now waits for someone else's approval */
     public function confirm(Pairing $pairing, User $user, bool $closeBalance = false): bool
     {
         return $this->write(function () use ($pairing, $user, $closeBalance) {
@@ -40,38 +40,38 @@ final class Ledger
                 throw new LedgerConflict(self::STALE);
             }
 
-            return $this->decide($pairing, $user, $closeBalance, 'sahkan', 'Sahkan ');
+            return $this->decide($pairing, $user, $closeBalance, 'confirm', 'Confirmed ');
         });
     }
 
-    /** Orang kedua meluluskan bayaran besar. Baki disemak semula sebab ia mungkin dah berubah sejak dimohon. */
+    /** A second person approves a large payment. Balances are checked again because they may have changed since the request. */
     public function approve(Pairing $pairing, User $user): void
     {
         $this->write(function () use ($pairing, $user) {
             $pairing = $this->lockPending($pairing);
             $this->mustApprove($user);
             if ($pairing->requested_by === $user->id) {
-                throw new LedgerConflict('Kau yang memohon bayaran ini. Orang lain perlu meluluskannya.');
+                throw new LedgerConflict('You requested this payment. Someone else must approve it.');
             }
             $this->settle($pairing, $pairing->invoices()->pluck('invoices.id')->all(), $user);
-            $this->log($user, 'lulus', 'Luluskan '.$this->describe($pairing)." (dimohon {$pairing->requester->name})");
+            $this->log($user, 'approve', 'Approved '.$this->describe($pairing)." (requested by {$pairing->requester->name})");
             if ($pairing->close_balance) {
                 $this->writeOff($pairing, $user);
             }
         });
     }
 
-    /** Penyelia tak setuju. Padanan yang sama tak akan dicadangkan lagi, dan sebabnya ditunjukkan pada bayaran. */
+    /** The supervisor disagrees. The same match is not suggested again, and the reason is shown on the payment. */
     public function sendBack(Pairing $pairing, string $note, User $user): void
     {
         $this->write(function () use ($pairing, $note, $user) {
             $pairing = $this->lockPending($pairing);
             $this->mustApprove($user);
             if ($pairing->requested_by === $user->id) {
-                throw new LedgerConflict('Ini permohonan kau sendiri. Guna "Tarik balik".');
+                throw new LedgerConflict('This is your own request. Use "Withdraw request".');
             }
             $pairing->update(['status' => 'rejected', 'return_note' => $note, 'decided_by' => $user->id, 'decided_at' => now()]);
-            $this->log($user, 'pulangkan', 'Pulangkan '.$this->describe($pairing)." (dimohon {$pairing->requester->name}): {$note}");
+            $this->log($user, 'send back', 'Sent back '.$this->describe($pairing)." (requested by {$pairing->requester->name}): {$note}");
         });
     }
 
@@ -80,19 +80,19 @@ final class Ledger
         $this->write(function () use ($pairing, $user) {
             $pairing = $this->lockPending($pairing);
             if ($pairing->requested_by !== $user->id) {
-                throw new LedgerConflict('Hanya pemohon boleh menarik balik permohonan ini.');
+                throw new LedgerConflict('Only the person who made this request can withdraw it.');
             }
-            $this->log($user, 'tarik balik', 'Tarik balik permohonan '.$this->describe($pairing));
+            $this->log($user, 'withdraw', 'Withdrew the request for '.$this->describe($pairing));
             $pairing->delete();
         });
     }
 
-    /** Sahkan semua hijau dalam tapisan semasa. Yang besar menunggu kelulusan, yang gagal dilangkau. @return array{int, int, int} */
+    /** Confirms every certain match in the current filter. Large ones wait for approval, failed ones are skipped. @return array{int, int, int} */
     public function confirmAllCertain(User $user, PaymentFilter $filter): array
     {
         $done = $waiting = $failed = 0;
         $payments = $filter->apply(BankTransaction::query())->select('bank_transactions.id');
-        foreach (Pairing::where(['status' => 'suggested', 'band' => 'hijau'])->whereIn('bank_transaction_id', $payments)->orderBy('id')->get() as $pairing) {
+        foreach (Pairing::where(['status' => 'suggested', 'band' => 'certain'])->whereIn('bank_transaction_id', $payments)->orderBy('id')->get() as $pairing) {
             try {
                 $this->confirm($pairing, $user) ? $done++ : $waiting++;
             } catch (LedgerConflict) {
@@ -111,7 +111,7 @@ final class Ledger
                 throw new LedgerConflict(self::STALE);
             }
             $pairing->update(['status' => 'rejected', 'decided_by' => $user->id, 'decided_at' => now()]);
-            $this->log($user, 'tolak', 'Tolak '.$this->describe($pairing));
+            $this->log($user, 'reject', 'Rejected '.$this->describe($pairing));
         });
     }
 
@@ -124,21 +124,21 @@ final class Ledger
             $txn->pairings()->where('status', 'suggested')->delete();
             $pairing = $txn->pairings()->create([
                 'status' => 'suggested', 'difference_sen' => 0,
-                'reasons' => [['label' => "Dipadankan sendiri oleh {$user->name}", 'points' => 0]],
+                'reasons' => [['label' => "Matched by hand by {$user->name}", 'points' => 0]],
             ]);
             $pairing->invoices()->attach($invoiceIds);
 
-            return $this->decide($pairing, $user, $closeBalance, 'padan manual', 'Padankan sendiri ');
+            return $this->decide($pairing, $user, $closeBalance, 'match', 'Matched by hand ');
         });
     }
 
-    /** Tutup baki kecil pada padanan yang dah disahkan. */
+    /** Closes a small balance on a match that is already confirmed. */
     public function closeBalance(Pairing $pairing, User $user): void
     {
         $this->write(function () use ($pairing, $user) {
             $pairing = $this->lock($pairing);
             if ($pairing?->status !== 'confirmed') {
-                throw new LedgerConflict('Padanan ini dah dibatalkan. Senarai telah dikemas kini.');
+                throw new LedgerConflict('This match was already undone. The list is now up to date.');
             }
             $this->writeOff($pairing, $user);
         });
@@ -149,10 +149,10 @@ final class Ledger
         $this->write(function () use ($txn, $reason, $note, $user) {
             $this->lockRows($txn->id, []);
             $this->mustBeUndecided($txn);
-            $this->mustHandle($txn, $user, 'mengasingkan');
+            $this->mustHandle($txn, $user, 'set aside');
             $txn->pairings()->where('status', 'suggested')->delete();
             $txn->update(['set_aside_reason' => $reason, 'set_aside_note' => $note, 'set_aside_by' => $user->id, 'set_aside_at' => now()]);
-            $this->log($user, 'asingkan', 'Asingkan '.Money::format($txn->amount_sen)." \"{$txn->description}\": {$reason->label()}".($note ? ". {$note}" : ''));
+            $this->log($user, 'set aside', 'Set aside '.Money::format($txn->amount_sen)." \"{$txn->description}\": {$reason->label()}".($note ? ". {$note}" : ''));
         });
     }
 
@@ -161,10 +161,10 @@ final class Ledger
         $this->write(function () use ($txn, $user) {
             $this->lockRows($txn->id, []);
             if ($txn->refresh()->set_aside_at === null) {
-                throw new LedgerConflict('Bayaran ini dah dikembalikan. Senarai telah dikemas kini.');
+                throw new LedgerConflict('This payment was already returned. The list is now up to date.');
             }
             $txn->update(['set_aside_reason' => null, 'set_aside_note' => null, 'set_aside_by' => null, 'set_aside_at' => null]);
-            $this->log($user, 'kembalikan', 'Kembalikan '.Money::format($txn->amount_sen)." \"{$txn->description}\" ke semakan");
+            $this->log($user, 'restore', 'Returned '.Money::format($txn->amount_sen)." \"{$txn->description}\" to review");
         });
     }
 
@@ -173,23 +173,23 @@ final class Ledger
         $this->write(function () use ($pairing, $user) {
             $pairing = $this->lock($pairing);
             if ($pairing?->status !== 'confirmed') {
-                throw new LedgerConflict('Padanan ini dah dibatalkan. Senarai telah dikemas kini.');
+                throw new LedgerConflict('This match was already undone. The list is now up to date.');
             }
-            $this->mustHandle($pairing->transaction, $user, 'membatalkan');
-            $summary = 'Batalkan '.$this->describe($pairing);
+            $this->mustHandle($pairing->transaction, $user, 'undo');
+            $summary = 'Undid '.$this->describe($pairing);
             foreach ($pairing->invoices as $invoice) {
                 Invoice::whereKey($invoice->id)->decrementEach(['paid_sen' => $invoice->pivot->allocated_sen, 'written_off_sen' => $invoice->pivot->written_off_sen]);
             }
             $this->announce->reopened($pairing->invoices->filter(fn (Invoice $i) => $i->balanceSen() === 0)->pluck('id')->all());
             $this->forget($pairing);
-            $pairing->delete(); // sejarahnya kekal dalam audit log
-            $this->log($user, 'batal', $summary);
+            $pairing->delete(); // its history stays in the audit log
+            $this->log($user, 'undo', $summary);
         });
     }
 
     /**
-     * Susunan kunci sentiasa sama: transaksi, invois ikut id, kemudian padanan.
-     * Dua orang yang rebut baris sama akan beratur, bukan deadlock.
+     * The lock order never changes: transaction, invoices by id, then the match.
+     * Two people reaching for the same row wait in line instead of deadlocking.
      */
     private function lock(Pairing $pairing): ?Pairing
     {
@@ -208,25 +208,25 @@ final class Ledger
     {
         $pairing = $this->lock($pairing);
 
-        return $pairing?->status === 'pending' ? $pairing : throw new LedgerConflict('Permohonan ini dah diputuskan atau ditarik balik. Senarai telah dikemas kini.');
+        return $pairing?->status === 'pending' ? $pairing : throw new LedgerConflict('This request was already decided or withdrawn. The list is now up to date.');
     }
 
-    /** Peranan dibaca semula dari database, sebab ia mungkin baru sahaja ditukar. */
+    /** The role is read from the database again, because it may have just been changed. */
     private function mustApprove(User $user): void
     {
         if (! $user->refresh()->active || ! $user->role->canApprove()) {
-            throw new LedgerConflict('Hanya penyelia atau admin boleh meluluskan bayaran.');
+            throw new LedgerConflict('Only a supervisor or admin can approve payments.');
         }
     }
 
     private function mustHandle(BankTransaction $txn, User $user, string $verb): void
     {
         if ($txn->amount_sen >= Company::approvalLimit() && ! $user->refresh()->role->canApprove()) {
-            throw new LedgerConflict("Hanya penyelia atau admin boleh {$verb} bayaran ".Money::format(Company::approvalLimit()).' ke atas.');
+            throw new LedgerConflict("Only a supervisor or admin can {$verb} payments of ".Money::format(Company::approvalLimit()).' or more.');
         }
     }
 
-    /** Sahkan terus, atau tahan untuk orang kedua kalau jumlahnya mencapai had. Baris mesti dah dikunci. */
+    /** Confirms at once, or holds for a second person if the amount reaches the limit. The rows must already be locked. */
     private function decide(Pairing $pairing, User $user, bool $closeBalance, string $action, string $verb): bool
     {
         $invoiceIds = $pairing->invoices()->pluck('invoices.id')->all();
@@ -240,21 +240,21 @@ final class Ledger
             return true;
         }
 
-        $this->plan($pairing, $invoiceIds); // tolak pilihan yang mustahil sekarang, bukan semasa kelulusan
+        $this->plan($pairing, $invoiceIds); // refuse an impossible choice now, not at approval time
         $pairing->update(['status' => 'pending', 'requested_by' => $user->id, 'requested_at' => now(), 'close_balance' => $closeBalance]);
         $this->dropSuggestionsFor($invoiceIds);
-        $this->log($user, 'mohon', 'Mohon kelulusan '.$this->describe($pairing));
+        $this->log($user, 'request', 'Requested approval for '.$this->describe($pairing));
 
         return false;
     }
 
-    /** Invois yang ditahan oleh permohonan lain tak boleh disentuh. Baris invois mesti dah dikunci. */
+    /** Invoices held by another request cannot be touched. The invoice rows must already be locked. */
     private function mustBeFree(array $invoiceIds, Pairing $except): void
     {
         $held = Invoice::whereIn('id', $invoiceIds)
             ->whereHas('pairings', fn ($p) => $p->where('status', 'pending')->whereKeyNot($except->id))->pluck('number');
         if ($held->isNotEmpty()) {
-            throw new LedgerConflict($held->implode(', ').' sedang menunggu kelulusan untuk bayaran lain.');
+            throw new LedgerConflict($held->implode(', ').($held->count() > 1 ? ' are' : ' is').' already waiting for approval under another payment.');
         }
     }
 
@@ -263,17 +263,17 @@ final class Ledger
         Pairing::where('status', 'suggested')->whereHas('invoices', fn ($q) => $q->whereIn('invoices.id', $invoiceIds))->delete();
     }
 
-    /** Baris transaksi mesti dah dikunci. */
+    /** The transaction row must already be locked. */
     private function mustBeUndecided(BankTransaction $txn): void
     {
         if ($txn->refresh()->set_aside_at !== null) {
-            throw new LedgerConflict('Bayaran ini dah diasingkan. Kembalikan ke semakan dahulu.');
+            throw new LedgerConflict('This payment was set aside. Return it to review first.');
         }
         if ($txn->pairings()->where('status', 'pending')->exists()) {
-            throw new LedgerConflict('Bayaran ini sedang menunggu kelulusan. Senarai telah dikemas kini.');
+            throw new LedgerConflict('This payment is waiting for approval. The list is now up to date.');
         }
         if ($txn->pairings()->where('status', 'confirmed')->exists()) {
-            throw new LedgerConflict('Bayaran ini dah dipadankan oleh orang lain. Senarai telah dikemas kini.');
+            throw new LedgerConflict('Someone else already matched this payment. The list is now up to date.');
         }
     }
 
@@ -282,7 +282,7 @@ final class Ledger
         $open = $pairing->invoices()->get()->filter(fn (Invoice $i) => $i->balanceSen() > 0);
         $sen = $open->sum(fn (Invoice $i) => $i->balanceSen());
         if ($sen < 1 || $sen > self::MAX_WRITE_OFF) {
-            throw new LedgerConflict('Baki tak boleh ditutup. Hanya baki sehingga '.Money::format(self::MAX_WRITE_OFF).' dibenarkan.');
+            throw new LedgerConflict('This balance cannot be closed. Only balances up to '.Money::format(self::MAX_WRITE_OFF).' are allowed.');
         }
         $this->mustBeFree($open->pluck('id')->all(), $pairing);
         foreach ($open as $invoice) {
@@ -292,10 +292,10 @@ final class Ledger
         }
         $this->dropSuggestionsFor($open->pluck('id')->all());
         $this->announce->settled($open->pluck('id')->all());
-        $this->log($user, 'tutup baki', 'Tutup baki '.Money::format($sen).' pada '.$open->pluck('number')->implode(', '));
+        $this->log($user, 'close balance', 'Closed a balance of '.Money::format($sen).' on '.$open->pluck('number')->implode(', '));
     }
 
-    /** Kira agihan tanpa menyimpannya, dan simpan bezanya. @return array<int, int> id invois => sen */
+    /** Works out the allocation without saving it, and records the difference. @return array<int, int> invoice id => sen */
     private function plan(Pairing $pairing, array $invoiceIds): array
     {
         $this->mustBeFree($invoiceIds, $pairing);
@@ -304,14 +304,14 @@ final class Ledger
         $difference = $left - $invoices->sum(fn (Invoice $i) => $i->balanceSen());
 
         if (($pairing->band !== null || $pairing->status === 'pending') && $difference !== (int) $pairing->difference_sen) {
-            throw new LedgerConflict('Baki invois dah berubah sejak padanan ini dibuat. Senarai telah dikemas kini.');
+            throw new LedgerConflict('The invoice balance changed after this match was made. The list is now up to date.');
         }
 
         $plan = [];
         foreach ($invoices as $invoice) {
             $allocated = min($left, $invoice->balanceSen());
             if ($allocated <= 0) {
-                throw new LedgerConflict("Tiada duit atau baki untuk invois {$invoice->number}. Buang invois itu daripada pilihan.");
+                throw new LedgerConflict("No money or balance is left for invoice {$invoice->number}. Remove it from your choice.");
             }
             $plan[$invoice->id] = $allocated;
             $left -= $allocated;
@@ -321,7 +321,7 @@ final class Ledger
         return $plan;
     }
 
-    /** Agih duit pada invois, tandakan sah, dan ingat nama pembayar. */
+    /** Allocates the money to invoices, marks the match confirmed, and remembers the payer's name. */
     private function settle(Pairing $pairing, array $invoiceIds, User $user): void
     {
         foreach ($this->plan($pairing, $invoiceIds) as $invoiceId => $allocated) {
@@ -331,7 +331,7 @@ final class Ledger
 
         $pairing->update(['status' => 'confirmed', 'decided_by' => $user->id, 'decided_at' => now()]);
 
-        // Cadangan lain yang guna invois ini dah tak sah.
+        // Other suggestions using these invoices are no longer valid.
         $this->dropSuggestionsFor($invoiceIds);
         $this->remember($pairing);
         $this->announce->settled($invoiceIds);
@@ -357,7 +357,7 @@ final class Ledger
         }
     }
 
-    /** @return array{string, string}|null null kalau tiada nama, atau invois milik beberapa pelanggan */
+    /** @return array{string, string}|null null if there is no name, or the invoices belong to several customers */
     private function alias(Pairing $pairing): ?array
     {
         $payer = PayerName::key($pairing->transaction->description);
@@ -370,7 +370,7 @@ final class Ledger
     {
         $txn = $pairing->transaction;
 
-        return Money::format($txn->amount_sen)." \"{$txn->description}\" dengan ".$pairing->invoices()->pluck('number')->implode(', ');
+        return Money::format($txn->amount_sen)." \"{$txn->description}\" with ".$pairing->invoices()->pluck('number')->implode(', ');
     }
 
     private function log(User $user, string $action, string $summary): void
@@ -381,7 +381,7 @@ final class Ledger
     private function write(callable $work): mixed
     {
         return DB::transaction(function () use ($work) {
-            // Kunci kongsi: keputusan staff boleh serentak, tapi tak bertindih dengan penulisan cadangan baru.
+            // A shared lock: staff can decide at the same time, but never while new suggestions are being written.
             DB::select('SELECT pg_advisory_xact_lock_shared(?, ?)', [self::LOCK, Tenant::id()]);
 
             return $work();

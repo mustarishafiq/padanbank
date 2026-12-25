@@ -8,16 +8,16 @@ use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
 use Inertia\Response;
 
-/** Angka untuk halaman Ringkasan. Semua jumlah dikira oleh PostgreSQL dalam sen. */
+/** Figures for the dashboard. PostgreSQL does every sum, in sen. */
 class DashboardController extends Controller
 {
     private const ALWAYS = ['from' => '1900-01-01', 'to' => '2999-12-31'];
 
-    private const STATUSES = ['sah', 'hijau', 'tunggu', 'kuning', 'merah'];
+    private const STATUSES = ['confirmed', 'certain', 'pending', 'review', 'unmatched'];
 
-    /** Setiap bayaran dengan satu status semasa. */
+    /** Each payment with exactly one current status. */
     private const PAYMENTS = "
-        SELECT t.date, t.amount_sen, CASE WHEN p.status = 'confirmed' THEN 'sah' WHEN p.status = 'pending' THEN 'tunggu' ELSE COALESCE(p.band, 'merah') END AS status
+        SELECT t.date, t.amount_sen, CASE WHEN p.status = 'confirmed' THEN 'confirmed' WHEN p.status = 'pending' THEN 'pending' ELSE COALESCE(p.band, 'unmatched') END AS status
         FROM bank_transactions t
         LEFT JOIN pairings p ON p.bank_transaction_id = t.id AND p.status IN ('suggested', 'pending', 'confirmed')
         WHERE t.set_aside_at IS NULL AND t.date BETWEEN :from AND :to";
@@ -26,7 +26,7 @@ class DashboardController extends Controller
     {
         $months = DB::table(DB::raw('(SELECT date FROM bank_transactions UNION ALL SELECT date FROM invoices) d'))
             ->selectRaw("DISTINCT to_char(date, 'YYYY-MM') AS month")->orderBy('month')->pluck('month')->all();
-        $month = in_array($request->query('bulan'), $months, true) ? $request->query('bulan') : null;
+        $month = in_array($request->query('month'), $months, true) ? $request->query('month') : null;
         $range = $month
             ? ['from' => "{$month}-01", 'to' => date('Y-m-t', strtotime("{$month}-01"))]
             : self::ALWAYS;
@@ -45,7 +45,7 @@ class DashboardController extends Controller
         ]);
     }
 
-    /** Duit masuk ikut status, untuk syarikat semasa. */
+    /** Money in by status, for the current company. */
     public static function flow(array $range = self::ALWAYS): array
     {
         $rows = collect(DB::select('SELECT status, count(*) AS count, sum(amount_sen)::bigint AS sen FROM ('.self::PAYMENTS.') x GROUP BY status', $range))->keyBy('status');
@@ -53,7 +53,7 @@ class DashboardController extends Controller
         return collect(self::STATUSES)->mapWithKeys(fn ($s) => [$s => ['count' => $rows[$s]->count ?? 0, 'sen' => $rows[$s]->sen ?? 0]])->all();
     }
 
-    /** Duit masuk ikut minggu, atau ikut bulan kalau tempohnya panjang. Minggu tanpa bayaran kekal sebagai sifar. */
+    /** Money in by week, or by month when the period is long. Weeks without payments stay as zero. */
     private function incoming(array $range, int $months): array
     {
         $unit = $months > 5 ? 'month' : 'week';
@@ -69,7 +69,7 @@ class DashboardController extends Controller
         return ['unit' => $unit, 'rows' => $rows];
     }
 
-    /** Jumlah terkumpul: invois yang dikeluarkan, dan bayaran yang dah disahkan untuk invois itu. */
+    /** Running totals: invoices issued, and confirmed payments for those invoices. */
     private function collection(array $range): array
     {
         return DB::select("
@@ -88,7 +88,7 @@ class DashboardController extends Controller
             FROM daily ORDER BY date", $range);
     }
 
-    /** Umur dikira setakat tarikh terakhir dalam data. Bayaran selepas tarikh itu memang belum diketahui. */
+    /** Age is counted to the last date in the data. Payments after that date are simply not known yet. */
     private function aging(array $range): array
     {
         $asOf = DB::scalar('SELECT GREATEST((SELECT max(date) FROM bank_transactions), (SELECT max(date) FROM invoices))::text');
@@ -101,8 +101,8 @@ class DashboardController extends Controller
             [...$range, 'asof' => $asOf]);
 
         return ['as_of' => $asOf, 'buckets' => [
-            ['label' => '0-30 hari', 'sen' => $row->d30], ['label' => '31-60 hari', 'sen' => $row->d60],
-            ['label' => '61-90 hari', 'sen' => $row->d90], ['label' => 'Lebih 90 hari', 'sen' => $row->older],
+            ['label' => '0-30 days', 'sen' => $row->d30], ['label' => '31-60 days', 'sen' => $row->d60],
+            ['label' => '61-90 days', 'sen' => $row->d90], ['label' => 'Over 90 days', 'sen' => $row->older],
         ]];
     }
 

@@ -5,20 +5,20 @@ namespace App\Support;
 use InvalidArgumentException;
 
 /**
- * Alamat webhook ditulis oleh pengguna, tapi server ini yang membukanya. Tanpa semakan, ia boleh
- * diguna untuk mencapai rangkaian dalaman (SSRF). Hanya alamat internet awam dibenarkan.
+ * A webhook address is typed by a user, but this server opens it. Unchecked, it could be used
+ * to reach the internal network (SSRF). Only public internet addresses are allowed.
  */
 final class WebhookTarget
 {
-    /** @return array<string, mixed> pilihan Guzzle yang mengunci sambungan pada IP yang baru disemak */
+    /** @return array<string, mixed> Guzzle options that hold the connection to the IP just checked */
     public static function options(string $url): array
     {
         [$host, $port, $ip] = self::resolve($url);
 
         return [
-            'allow_redirects' => false, // lencongan boleh menuju ke alamat yang tak disemak
+            'allow_redirects' => false, // a redirect could lead to an unchecked address
             'proxy' => '',
-            // Guna IP yang disemak, bukan cari semula: jawapan DNS boleh bertukar antara dua carian.
+            // Use the IP that was checked instead of looking it up again: DNS answers can change between lookups.
             'curl' => [CURLOPT_RESOLVE => [$host.':'.$port.':'.(str_contains($ip, ':') ? "[{$ip}]" : $ip)]],
         ];
     }
@@ -26,12 +26,12 @@ final class WebhookTarget
     /** @return array{string, int, string} */
     public static function resolve(string $url): array
     {
-        $open = (bool) config('services.webhooks.allow_private'); // untuk pembangunan sahaja
+        $open = (bool) config('services.webhooks.allow_private'); // for development only
         $parts = parse_url($url);
         $scheme = strtolower($parts['scheme'] ?? '');
         $host = trim($parts['host'] ?? '', '[]');
         if ($host === '' || isset($parts['user']) || isset($parts['pass']) || ! ($scheme === 'https' || ($open && $scheme === 'http'))) {
-            throw new InvalidArgumentException('Guna alamat penuh yang bermula dengan https://.');
+            throw new InvalidArgumentException('Use a full address that starts with https://.');
         }
 
         $ips = filter_var($host, FILTER_VALIDATE_IP) ? [$host] : [
@@ -39,11 +39,11 @@ final class WebhookTarget
             ...array_column(@dns_get_record($host, DNS_AAAA) ?: [], 'ipv6'),
         ];
         if ($ips === []) {
-            throw new InvalidArgumentException("Alamat {$host} tak dijumpai.");
+            throw new InvalidArgumentException("The address {$host} was not found.");
         }
         foreach ($ips as $ip) {
             if (! $open && ! self::isPublic($ip)) {
-                throw new InvalidArgumentException('Alamat ini menuju ke rangkaian dalaman, jadi ia tak dibenarkan.');
+                throw new InvalidArgumentException('This address leads to an internal network, so it is not allowed.');
             }
         }
 
@@ -57,7 +57,7 @@ final class WebhookTarget
             return false;
         }
         if (strlen($bytes) === 16) {
-            // IPv6 yang membawa IPv4 di dalamnya (::ffff:, NAT64, 6to4) dinilai ikut IPv4 itu, atau ditolak terus.
+            // IPv6 that carries an IPv4 inside (::ffff:, NAT64, 6to4) is judged by that IPv4, or refused outright.
             if (str_starts_with($bytes, "\0\0\0\0\0\0\0\0\0\0") || str_starts_with($bytes, "\x00\x64\xff\x9b") || str_starts_with($bytes, "\x20\x02") || str_starts_with($bytes, "\x20\x01\x00\x00")) {
                 return false;
             }

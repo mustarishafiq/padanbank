@@ -13,58 +13,58 @@ class PadanTrain extends Command
 {
     protected $signature = 'padan:train';
 
-    protected $description = 'Latih model, pilih had pada data pengesahan, dan uji sekali pada data ujian';
+    protected $description = 'Train the models, choose limits on validation data, and test once on test data';
 
     public function handle(): int
     {
         ini_set('memory_limit', '1G');
         $start = microtime(true);
         [$rows, $labels] = Experiment::examples(Experiment::TRAIN);
-        $this->line(sprintf('Latih: %d calon, %d betul', count($rows), array_sum($labels)));
+        $this->line(sprintf('Training: %d candidates, %d right', count($rows), array_sum($labels)));
 
-        $models = ['logistik' => LogisticModel::train($rows, $labels), 'pokok' => TreeModel::train($rows, $labels)];
+        $models = ['logistic' => LogisticModel::train($rows, $labels), 'trees' => TreeModel::train($rows, $labels)];
         $floors = array_map(Experiment::chooseFloor(...), $models);
         foreach ($floors as $name => $f) {
-            $this->line($f ? "{$name}: had {$f['floor']}, {$f['right']} tambahan betul pada data pengesahan" : "{$name}: tiada had yang cukup selamat");
+            $this->line($f ? "{$name}: limit {$f['floor']}, {$f['right']} extra right on validation data" : "{$name}: no limit is safe enough");
         }
-        // Aplikasi hanya tahu memuatkan pokok. Kalau suatu hari ia tak lagi lulus, jangan tulis model yang tak selamat.
-        if (! $floors['pokok'] || ($floors['logistik']['right'] ?? 0) > $floors['pokok']['right']) {
-            $this->error('Model pokok bukan lagi pilihan terbaik. Tiada fail ditulis.');
+        // The app can only load trees. If they ever stop passing, do not write an unsafe model.
+        if (! $floors['trees'] || ($floors['logistic']['right'] ?? 0) > $floors['trees']['right']) {
+            $this->error('The tree model is no longer the best choice. No files written.');
 
             return self::FAILURE;
         }
-        $floor = $floors['pokok']['floor'];
-        // Had "pasti" setiap cara dilaras sama rata, supaya tiada yang menang hanya sebab hadnya longgar.
+        $floor = $floors['trees']['floor'];
+        // The "certain" limit is tuned the same way for every method, so none wins just because its limit is relaxed.
         $certain = [
-            'longgar' => Experiment::chooseCertain((new MatchingEngine(new Weights(green: 0)))->match(...)),
+            'relaxed' => Experiment::chooseCertain((new MatchingEngine(new Weights(green: 0)))->match(...)),
             ...array_map(fn ($m) => Experiment::chooseCertain(Experiment::alone($m, 0)), $models),
         ];
 
         $ways = [
-            'peraturan' => (new MatchingEngine)->match(...),
-            'gabungan' => (new MatchingEngine(new Weights(modelFloor: $floor), $models['pokok']))->match(...),
-            'longgar' => (new MatchingEngine(new Weights(green: $certain['longgar'])))->match(...),
-            'pokok' => Experiment::alone($models['pokok'], $certain['pokok']),
-            'logistik' => Experiment::alone($models['logistik'], $certain['logistik']),
+            'rules' => (new MatchingEngine)->match(...),
+            'combined' => (new MatchingEngine(new Weights(modelFloor: $floor), $models['trees']))->match(...),
+            'relaxed' => (new MatchingEngine(new Weights(green: $certain['relaxed'])))->match(...),
+            'trees' => Experiment::alone($models['trees'], $certain['trees']),
+            'logistic' => Experiment::alone($models['logistic'], $certain['logistic']),
         ];
         $results = $table = [];
         foreach (array_keys(Experiment::WORLDS) as $world) {
-            foreach (['baru' => false, 'ingat' => true] as $memory => $remember) {
+            foreach (['first' => false, 'later' => true] as $memory => $remember) {
                 foreach ($ways as $way => $match) {
                     $n = $results[$world][$memory][$way] = Experiment::count(Experiment::TEST, $world, $remember, $match);
                     $table[] = [$world, $memory, $way, $n['total'], $n['auto_right'], $n['auto_wrong'], $n['review_right'], $n['review_wrong'], $n['none'], "+{$n['added_right']} / {$n['added_wrong']}"];
                 }
             }
         }
-        $this->table(['Data', 'Ingatan', 'Cara', 'Bayaran', 'Pasti betul', 'Pasti SALAH', 'Semak betul', 'Semak salah', 'Tiada', 'Tambahan model'], $table);
+        $this->table(['Data', 'Memory', 'Method', 'Payments', 'Certain and right', 'Certain but WRONG', 'Review and right', 'Review but wrong', 'None', 'Added by model'], $table);
 
         $write = fn (string $file, array $data, int $flags = 0) => file_put_contents(resource_path("model/{$file}.json"), json_encode($data, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION | $flags)."\n");
-        $write('model', ['floor' => $floor, 'bias' => $models['pokok']->bias, 'trees' => $models['pokok']->trees]);
+        $write('model', ['floor' => $floor, 'bias' => $models['trees']->bias, 'trees' => $models['trees']->trees]);
         $write('report', [
-            'floor' => $floor, 'certain' => $certain, 'examples' => count($rows), 'trees' => count($models['pokok']->trees),
-            'importance' => Experiment::importance($models['pokok']), 'results' => $results,
+            'floor' => $floor, 'certain' => $certain, 'examples' => count($rows), 'trees' => count($models['trees']->trees),
+            'importance' => Experiment::importance($models['trees']), 'results' => $results,
         ], JSON_PRETTY_PRINT);
-        $this->info(sprintf('Model dan laporan ditulis dalam resources/model. %.1f saat', microtime(true) - $start));
+        $this->info(sprintf('Model and report written to resources/model. %.1f seconds', microtime(true) - $start));
 
         return self::SUCCESS;
     }

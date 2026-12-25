@@ -10,11 +10,11 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('users', function (Blueprint $t) {
-            $t->string('role', 10)->default('staff'); // staff | penyelia | admin
+            $t->string('role', 10)->default('staff'); // staff | penyelia (supervisor) | admin
             $t->boolean('active')->default(true);
             $t->boolean('must_change_password')->default(false);
         });
-        // Pemasangan sedia ada mesti ada sekurang-kurangnya seorang admin.
+        // An existing installation must have at least one admin.
         DB::statement("UPDATE users SET role = 'admin' WHERE id = (SELECT min(id) FROM users)");
 
         Schema::create('settings', function (Blueprint $t) {
@@ -32,7 +32,7 @@ return new class extends Migration
 
         DB::statement("ALTER TABLE users ADD CONSTRAINT users_known_role CHECK (role IN ('staff', 'penyelia', 'admin'))");
         DB::statement('ALTER TABLE settings ADD CONSTRAINT settings_single_row CHECK (id = 1 AND approval_limit_sen > 0)');
-        // Prinsip dua orang: pemohon tak boleh jadi pelulus, walaupun kod tersilap.
+        // Two-person rule: the requester cannot be the approver, even if the code is wrong.
         DB::statement("ALTER TABLE pairings ADD CONSTRAINT pairings_two_people CHECK (status <> 'confirmed' OR requested_by IS NULL OR decided_by <> requested_by)");
         DB::statement("ALTER TABLE pairings ADD CONSTRAINT pairings_pending_has_requester CHECK (status <> 'pending' OR requested_by IS NOT NULL)");
         DB::statement('DROP INDEX pairings_one_confirmed');

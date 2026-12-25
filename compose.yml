@@ -1,4 +1,4 @@
-# Demo sahaja: akaun dan kata laluan di sini diketahui umum.
+# Demo only: the accounts and passwords here are public.
 services:
   app:
     build: .
@@ -21,7 +21,7 @@ services:
     depends_on: { app: { condition: service_healthy } }
   db:
     image: postgres:16-alpine
-    environment: { POSTGRES_PASSWORD: demo-sahaja, PGPASSWORD: demo-sahaja }
+    environment: { POSTGRES_PASSWORD: demo-only, PGPASSWORD: demo-only }
     volumes: ["db:/var/lib/postgresql/data", "./docker/db-init.sql:/docker-entrypoint-initdb.d/padanbank.sql:ro"]
     healthcheck: { test: ["CMD-SHELL", "psql -h 127.0.0.1 -U postgres -d padanbank -c 'SELECT 1'"], interval: 2s, retries: 20 }
 volumes: { db: {}, uploads: {} }

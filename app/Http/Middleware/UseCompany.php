@@ -9,7 +9,7 @@ use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 use Symfony\Component\HttpFoundation\Response;
 
-/** Tetapkan syarikat untuk permintaan ini. Keahlian disemak setiap kali, jadi akses yang ditarik terus terputus. */
+/** Sets the company for this request. Membership is checked every time, so withdrawn access ends at once. */
 class UseCompany
 {
     public function handle(Request $request, Closure $next): Response
@@ -22,7 +22,7 @@ class UseCompany
             $request->session()->invalidate();
             $request->session()->regenerateToken();
 
-            return redirect('/masuk')->withErrors(['email' => 'Akaun ini dah dinyahaktifkan. Hubungi admin.']);
+            return redirect('/login')->withErrors(['email' => 'This account was turned off. Contact your admin.']);
         }
 
         $chosen = $request->session()->get('company_id');
@@ -31,18 +31,18 @@ class UseCompany
         Tenant::use($company);
         $user->unsetRelation('membership');
 
-        // Tab lama masih menunjukkan syarikat lain. Jangan simpan kerja untuk Kedai Ali ke dalam Butik Siti.
+        // An old tab still shows another company. Work meant for one must not be saved in the other.
         $page = $request->header('X-Company');
-        if ($page !== null && $page !== (string) $company && ! $request->is('syarikat/*', 'keluar')) {
+        if ($page !== null && $page !== (string) $company && ! $request->is('companies/*', 'logout')) {
             $request->session()->reflash();
 
             return $request->isMethod('GET')
                 ? Inertia::location($request->fullUrl())
-                : back()->with('problem', 'Kau dah bertukar syarikat dalam tab lain, jadi tindakan tadi tak disimpan.');
+                : back()->with('problem', 'You switched company in another tab, so that action was not saved.');
         }
 
-        if ($user->must_change_password && ! $request->is('kata-laluan', 'keluar')) {
-            return redirect('/kata-laluan');
+        if ($user->must_change_password && ! $request->is('password', 'logout')) {
+            return redirect('/password');
         }
 
         return $next($request);

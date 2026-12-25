@@ -4,7 +4,7 @@ namespace App\Learning;
 
 use App\Matching\Judge;
 
-/** Regresi logistik. Setiap petunjuk ada satu pemberat, jadi keputusannya boleh diterangkan seperti markah biasa. */
+/** Logistic regression. Each clue has one weight, so a result can be explained like an ordinary score. */
 final readonly class LogisticModel implements Judge
 {
     /** @param array<string, float> $weights */
@@ -21,15 +21,15 @@ final readonly class LogisticModel implements Judge
     }
 
     /**
-     * Kaedah Newton (IRLS) dengan regularisasi L2. Tiada nombor rawak, jadi data sama beri model sama.
+     * Newton's method (IRLS) with L2 regularisation. No random numbers, so the same data gives the same model.
      *
      * @param  list<array<string, float>>  $rows
-     * @param  list<int>  $labels  1 kalau calon itu jawapan sebenar
+     * @param  list<int>  $labels  1 if the candidate is the true answer
      */
     public static function train(array $rows, array $labels, float $l2 = 1.0, int $rounds = 15): self
     {
         $names = array_keys($rows[0]);
-        $size = count($names) + 1; // yang terakhir ialah bias
+        $size = count($names) + 1; // the last one is the bias
         $x = array_map(fn ($r) => [...array_values($r), 1.0], $rows);
         $w = array_fill(0, $size, 0.0);
 
@@ -71,7 +71,7 @@ final readonly class LogisticModel implements Judge
         return new self(array_combine($names, $w), $bias);
     }
 
-    /** Selesaikan Ax = b dengan penghapusan Gauss. */
+    /** Solves Ax = b by Gaussian elimination. */
     private static function solve(array $a, array $b): array
     {
         $n = count($b);

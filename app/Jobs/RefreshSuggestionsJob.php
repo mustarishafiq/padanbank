@@ -8,7 +8,7 @@ use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
-/** Sepuluh klik berturut-turut cukup dengan satu larian, untuk setiap syarikat. */
+/** Ten clicks in a row need only one run, for each company. */
 class RefreshSuggestionsJob implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;

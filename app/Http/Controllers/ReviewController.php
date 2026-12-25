@@ -25,22 +25,22 @@ class ReviewController extends Controller
 {
     private const WITH = ['pairing.invoices', 'pairing.decider:id,name', 'pairing.requester:id,name', 'returned.decider:id,name', 'setAsideBy:id,name'];
 
-    private const TABS = ['kuning', 'hijau', 'merah', 'sah', 'asing'];
+    private const TABS = ['review', 'certain', 'unmatched', 'confirmed', 'aside'];
 
     public function index(Request $request): Response
     {
-        $tab = in_array($request->query('tab'), self::TABS, true) ? $request->query('tab') : 'kuning';
+        $tab = in_array($request->query('tab'), self::TABS, true) ? $request->query('tab') : 'review';
 
         $filter = PaymentFilter::from($request);
-        $sort = $request->query('susun') === 'jumlah' ? 'jumlah' : 'tarikh';
+        $sort = $request->query('sort') === 'amount' ? 'amount' : 'date';
 
         return Inertia::render('Review', [
             'tab' => $tab,
-            'filter' => ['q' => $filter->search, 'bulan' => $filter->month ?? '', 'susun' => $sort],
+            'filter' => ['q' => $filter->search, 'month' => $filter->month ?? '', 'sort' => $sort],
             'months' => fn () => BankTransaction::selectRaw("DISTINCT to_char(date, 'YYYY-MM') AS month")->orderBy('month')->pluck('month'),
             'reasons' => fn () => array_map(fn ($r) => ['key' => $r->value, 'label' => $r->label()], SetAsideReason::cases()),
             'waiting' => fn () => Pairing::where('status', 'pending')->count(),
-            'large' => fn () => $filter->apply(self::tab('hijau'))->where('amount_sen', '>=', Company::approvalLimit())->count(),
+            'large' => fn () => $filter->apply(self::tab('certain'))->where('amount_sen', '>=', Company::approvalLimit())->count(),
             'approval_limit' => fn () => Company::approvalLimit(),
             'model_rate' => AccuracyController::rate(),
             'write_off_limit' => Ledger::MAX_WRITE_OFF,
@@ -51,14 +51,14 @@ class ReviewController extends Controller
             'working' => fn () => Import::whereIn('status', ['queued', 'reading', 'matching'])->exists(),
             'rows' => fn () => $filter->apply(self::tab($tab))
                 ->with(self::WITH)
-                ->when($sort === 'jumlah', fn ($q) => $q->orderByDesc('amount_sen'))
+                ->when($sort === 'amount', fn ($q) => $q->orderByDesc('amount_sen'))
                 ->orderBy('date')->orderBy('id')
                 ->paginate(40)->withQueryString()
                 ->through(fn (BankTransaction $t) => self::row($t, $request->user())),
         ]);
     }
 
-    /** Bayaran besar yang menunggu orang kedua. Yang paling lama menunggu di atas. */
+    /** Large payments waiting for a second person. The longest wait is on top. */
     public function approvals(Request $request): Response
     {
         $waiting = fn () => BankTransaction::whereHas('pairing', fn ($p) => $p->where('status', 'pending'));
@@ -81,7 +81,7 @@ class ReviewController extends Controller
 
         return response()->json(Invoice::available()
             ->where(fn ($q) => $q->where('number', 'ilike', $like)->orWhere('customer', 'ilike', $like))
-            // Baki paling hampir dengan bayaran di atas.
+            // The balance closest to the payment comes first.
             ->orderByRaw('abs(balance_sen - ?)', [$data['sen']])->orderBy('id')
             ->limit(20)->get()->map(self::invoice(...)));
     }
@@ -95,7 +95,7 @@ class ReviewController extends Controller
     public function history(): Response
     {
         return Inertia::render('History', ['logs' => AuditLog::with('user:id,name')->latest('id')->paginate(50)
-            ->through(fn ($l) => [...$l->only('id', 'action', 'summary'), 'by' => $l->user?->name ?? 'Sistem luar', 'day' => $l->created_at->format('d/m/Y'), 'time' => $l->created_at->format('H:i')])]);
+            ->through(fn ($l) => [...$l->only('id', 'action', 'summary'), 'by' => $l->user?->name ?? 'Other system', 'day' => $l->created_at->format('d/m/Y'), 'time' => $l->created_at->format('H:i')])]);
     }
 
     public function export(): BinaryFileResponse
@@ -106,9 +106,9 @@ class ReviewController extends Controller
     public static function tab(string $tab): Builder
     {
         return match ($tab) {
-            'sah' => BankTransaction::whereHas('pairing', fn ($p) => $p->where('status', 'confirmed')),
-            'asing' => BankTransaction::whereNotNull('set_aside_at'),
-            'merah' => BankTransaction::whereNull('set_aside_at')->whereDoesntHave('pairing'),
+            'confirmed' => BankTransaction::whereHas('pairing', fn ($p) => $p->where('status', 'confirmed')),
+            'aside' => BankTransaction::whereNotNull('set_aside_at'),
+            'unmatched' => BankTransaction::whereNull('set_aside_at')->whereDoesntHave('pairing'),
             default => BankTransaction::whereHas('pairing', fn ($p) => $p->where(['status' => 'suggested', 'band' => $tab])),
         };
     }

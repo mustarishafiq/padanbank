@@ -37,7 +37,7 @@ class AppServiceProvider extends ServiceProvider
     {
         RateLimiter::for('api-key', fn (Request $request) => Limit::perMinute(120)->by($request->attributes->get('token')->id));
 
-        // Setiap kerja membawa syarikat yang menghantarnya, dan worker menetapkannya sebelum kerja itu dibuka.
+        // Every job carries the company that sent it, and the worker sets it before the job is opened.
         Queue::createPayloadUsing(fn () => ['company_id' => Tenant::current()]);
         Queue::before(fn (JobProcessing $event) => Tenant::use($event->job->payload()['company_id'] ?? null));
 

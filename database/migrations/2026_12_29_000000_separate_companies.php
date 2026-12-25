@@ -6,14 +6,14 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Setiap baris perniagaan milik satu syarikat, dan PostgreSQL sendiri yang mengasingkannya.
- * Aplikasi menetapkan app.company_id pada sambungan. Tanpanya, tiada baris yang nampak dan tiada yang boleh ditulis.
+ * Every business row belongs to one company, and PostgreSQL itself keeps them apart.
+ * The app sets app.company_id on the connection. Without it, no row is visible and none can be written.
  */
 return new class extends Migration
 {
     private const TABLES = ['imports', 'bank_transactions', 'invoices', 'pairings', 'invoice_pairing', 'payer_aliases', 'audit_logs'];
 
-    /** Semakan kunci asing tak tertakluk pada RLS, jadi syarikat mesti sebahagian daripada kunci itu. */
+    /** Foreign key checks are not subject to RLS, so the company must be part of the key. */
     private const LINKS = [
         ['bank_transactions', 'import_id', 'imports', ''],
         ['invoices', 'import_id', 'imports', ''],
@@ -27,7 +27,7 @@ return new class extends Migration
     public function up(): void
     {
         if (DB::scalar('SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user')) {
-            throw new RuntimeException('Pengguna database ini superuser atau BYPASSRLS, jadi PostgreSQL tak akan mengasingkan syarikat. Guna pengguna biasa. Lihat README, bahagian "Run without Docker".');
+            throw new RuntimeException('This database user is a superuser or has BYPASSRLS, so PostgreSQL would not keep companies apart. Use an ordinary user. See "Without Docker" in the README.');
         }
 
         Schema::create('companies', function (Blueprint $t) {
@@ -50,7 +50,7 @@ return new class extends Migration
         DB::statement("ALTER TABLE memberships ADD CONSTRAINT memberships_known_role CHECK (role IN ('staff', 'penyelia', 'admin'))");
 
         if (DB::table('users')->exists()) {
-            DB::statement("INSERT INTO companies (name, approval_limit_sen, created_at, updated_at) SELECT 'Syarikat pertama', approval_limit_sen, now(), now() FROM settings");
+            DB::statement("INSERT INTO companies (name, approval_limit_sen, created_at, updated_at) SELECT 'First company', approval_limit_sen, now(), now() FROM settings");
             DB::statement('INSERT INTO memberships (company_id, user_id, role, active, created_at, updated_at) SELECT c.id, u.id, u.role, u.active, now(), now() FROM users u, companies c ORDER BY u.id');
         }
 
@@ -71,7 +71,7 @@ return new class extends Migration
             DB::statement("ALTER TABLE {$table} ADD CONSTRAINT {$table}_{$column}_same_company FOREIGN KEY (company_id, {$column}) REFERENCES {$parent} (company_id, id){$rule}");
         }
 
-        // Unik dalam syarikat. Kalau unik untuk semua, ralat "dah ada" mendedahkan data syarikat lain.
+        // Unique within a company. If it were unique across all, an "already exists" error would reveal another company's data.
         Schema::table('invoices', fn (Blueprint $t) => $t->unique(['company_id', 'number']));
         Schema::table('bank_transactions', fn (Blueprint $t) => $t->unique(['company_id', 'fingerprint']));
         Schema::table('payer_aliases', fn (Blueprint $t) => $t->unique(['company_id', 'payer_key', 'customer']));
@@ -79,7 +79,7 @@ return new class extends Migration
 
         foreach (self::TABLES as $table) {
             DB::statement("ALTER TABLE {$table} ENABLE ROW LEVEL SECURITY");
-            DB::statement("ALTER TABLE {$table} FORCE ROW LEVEL SECURITY"); // termasuk pemilik jadual
+            DB::statement("ALTER TABLE {$table} FORCE ROW LEVEL SECURITY"); // the table owner included
             DB::statement("CREATE POLICY one_company ON {$table} USING (company_id = ".self::CURRENT.') WITH CHECK (company_id = '.self::CURRENT.')');
         }
 
@@ -90,7 +90,7 @@ return new class extends Migration
     public function down(): void
     {
         if (DB::table('companies')->count() > 1) {
-            throw new RuntimeException('Ada lebih daripada satu syarikat. Mengundur akan mencampurkan data mereka, jadi ia dihentikan.');
+            throw new RuntimeException('There is more than one company. Rolling back would mix their data, so it was stopped.');
         }
         foreach (self::TABLES as $table) {
             DB::statement("DROP POLICY one_company ON {$table}");
@@ -101,7 +101,7 @@ return new class extends Migration
             DB::statement("ALTER TABLE {$table} DROP CONSTRAINT {$table}_{$column}_same_company");
         }
         foreach (self::TABLES as $table) {
-            Schema::table($table, fn (Blueprint $t) => $t->dropColumn('company_id')); // indeksnya ikut terbuang
+            Schema::table($table, fn (Blueprint $t) => $t->dropColumn('company_id')); // its indexes go with it
         }
         foreach (self::LINKS as [$table, $column, $parent, $rule]) {
             DB::statement("ALTER TABLE {$table} ADD CONSTRAINT {$table}_{$column}_foreign FOREIGN KEY ({$column}) REFERENCES {$parent} (id){$rule}");

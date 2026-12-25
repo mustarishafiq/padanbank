@@ -9,7 +9,7 @@ use App\Matching\PayerName;
 use App\Matching\Txn;
 use App\Matching\Weights;
 
-/** Ukur enjin dengan data yang jawapannya diketahui. */
+/** Measures the engine on data with known answers. */
 final class Benchmark
 {
     /**
@@ -21,7 +21,7 @@ final class Benchmark
         $n = ['txns' => 0, 'payable' => 0, 'green' => 0, 'green_right' => 0, 'yellow' => 0, 'yellow_right' => 0, 'none' => 0, 'none_right' => 0];
 
         foreach ($seeds as $seed) {
-            // "Ingat nama": staff dah sahkan semua bayaran bulan 1 dengan betul.
+            // "Remember names": staff confirmed every month 1 payment correctly.
             $aliases = $remember ? self::learn(new DemoDataset($seed, 1)) : [];
             $data = new DemoDataset($seed, 2);
             $bills = $numbers = [];

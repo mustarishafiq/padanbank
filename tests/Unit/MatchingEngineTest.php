@@ -79,7 +79,7 @@ class MatchingEngineTest extends TestCase
         $aliases = ['SITI' => ['KEDAI MAJU ENTERPRISE']];
         $p = $this->one('IBG SITI INV0900', 50000, [$this->bill(1, 50000)], $aliases, settled: ['INV-0900']);
         $this->assertSame(Band::Review, $p->band);
-        $this->assertStringContainsString('dua kali', implode(' ', array_column($p->reasons, 'label')));
+        $this->assertStringContainsString('double payment', implode(' ', array_column($p->reasons, 'label')));
     }
 
     public function test_rejected_pair_is_not_suggested_again(): void

@@ -15,10 +15,10 @@ use Random\Engine\Mt19937;
 use Random\Randomizer;
 
 /**
- * Bandingkan peraturan dengan model secara adil.
+ * Compares the rules with the models fairly.
  *
- * Latih, pilih tetapan, dan uji guna seed yang berasingan. Tiada tetapan dipilih selepas melihat data ujian.
- * Model dilatih pada data biasa sahaja; dua keadaan lain menguji apa jadi bila dunia berubah.
+ * Training, choosing settings and testing use separate seeds. No setting is chosen after seeing test data.
+ * Models train on normal data only; the other two worlds test what happens when things change.
  */
 final class Experiment
 {
@@ -28,13 +28,13 @@ final class Experiment
 
     public const TEST = [101, 140];
 
-    /** nama => [gandaan silap, yuran tetap] */
-    public const WORLDS = ['biasa' => [1, false], 'kotor' => [3, false], 'yuran' => [1, true]];
+    /** name => [mistake multiplier, fixed fees] */
+    public const WORLDS = ['normal' => [1, false], 'messy' => [3, false], 'fees' => [1, true]];
 
-    /** Sekurang-kurangnya 9 daripada 10 cadangan tambahan mesti betul semasa memilih had. */
+    /** At least 9 in 10 extra suggestions must be right when choosing a limit. */
     private const GOAL = 0.9;
 
-    /** @return Generator<array{list<Txn>, list<Bill>, array, array<int, list<int>>}> transaksi, invois, nama dikenali, jawapan */
+    /** @return Generator<array{list<Txn>, list<Bill>, array, array<int, list<int>>}> transactions, invoices, known names, answers */
     public static function months(array $seeds, string $world, bool $remember): Generator
     {
         [$mess, $fees] = self::WORLDS[$world];
@@ -55,12 +55,12 @@ final class Experiment
         }
     }
 
-    /** @return array{list<array<string, float>>, list<int>} fakta setiap calon, dan 1 kalau ia jawapan sebenar */
+    /** @return array{list<array<string, float>>, list<int>} facts of each candidate, and 1 if it is the true answer */
     public static function examples(array $seeds): array
     {
         $rows = $labels = [];
         foreach ([false, true] as $remember) {
-            foreach (self::months($seeds, 'biasa', $remember) as [$txns, $bills, $aliases, $truth]) {
+            foreach (self::months($seeds, 'normal', $remember) as [$txns, $bills, $aliases, $truth]) {
                 foreach (MatchingEngine::addRivals((new MatchingEngine)->candidates($txns, $bills, $aliases, all: true)) as $c) {
                     $rows[] = $c['facts'];
                     $labels[] = (int) ($c['bills'] === $truth[$c['txn']]);
@@ -72,13 +72,13 @@ final class Experiment
     }
 
     /**
-     * Had terendah yang masih mencapai GOAL dalam semua keadaan pengesahan digabung.
+     * The lowest limit that still reaches GOAL across all validation worlds together.
      *
-     * @return array{floor: float, right: int}|null null kalau tiada had yang cukup selamat
+     * @return array{floor: float, right: int}|null null if no limit is safe enough
      */
     public static function chooseFloor(Judge $judge): ?array
     {
-        // Agihan bermula dari markah tertinggi, jadi satu larian pada had terendah cukup untuk semua had di atasnya.
+        // Allocation starts from the highest score, so one run at the lowest limit covers every limit above it.
         $engine = new MatchingEngine(new Weights(modelFloor: 0.5), $judge);
         $added = [];
         foreach (array_keys(self::WORLDS) as $world) {
@@ -104,15 +104,15 @@ final class Experiment
     }
 
     /**
-     * Had "pasti" terendah tanpa satu pun silap pada data pengesahan biasa.
+     * The lowest "certain" limit without a single mistake on normal validation data.
      *
-     * @param  callable(list<Txn>, list<Bill>, array): array  $match  dengan had "pasti" 0
+     * @param  callable(list<Txn>, list<Bill>, array): array  $match  with a "certain" limit of 0
      */
     public static function chooseCertain(callable $match): int
     {
         $worst = 0;
         foreach ([false, true] as $remember) {
-            foreach (self::months(self::CHOOSE, 'biasa', $remember) as [$txns, $bills, $aliases, $truth]) {
+            foreach (self::months(self::CHOOSE, 'normal', $remember) as [$txns, $bills, $aliases, $truth]) {
                 foreach ($match($txns, $bills, $aliases) as $p) {
                     if ($p->band === Band::Certain && ! self::correct($p->billIds, $truth[$p->txnId])) {
                         $worst = max($worst, $p->score);
@@ -124,7 +124,7 @@ final class Experiment
         return $worst + 1;
     }
 
-    /** Model memberi semua markah, tanpa peraturan. Untuk perbandingan sahaja. */
+    /** The model gives every score, without rules. For comparison only. */
     public static function alone(Judge $judge, float $certain): callable
     {
         $engine = new MatchingEngine(new Weights(green: $certain, yellow: 50, clearLead: 0));
@@ -170,7 +170,7 @@ final class Experiment
     }
 
     /**
-     * Seberapa teruk model kalau satu petunjuk dikocok sehingga tak bermakna. 1.0 bermaksud tak berubah.
+     * How much worse the model gets when one clue is shuffled until it means nothing. 1.0 means no change.
      *
      * @return array<string, float>
      */

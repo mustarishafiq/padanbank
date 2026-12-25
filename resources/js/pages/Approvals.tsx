@@ -1,7 +1,7 @@
 import { Head, Link, usePoll } from '@inertiajs/react';
 import { AnimatePresence } from 'motion/react';
 import { useState } from 'react';
-import { rm, rmWhole } from '../money';
+import { plural, rm, rmWhole } from '../money';
 import CountUp from '../parts/CountUp';
 import Pager from '../parts/Pager';
 import PairItem from '../parts/PairItem';
@@ -17,20 +17,20 @@ export default function Approvals({ total, approval_limit, rows }: Props) {
 
     return (
         <>
-            <Head title="Kelulusan" />
+            <Head title="Approvals" />
             <section className="hero queue">
                 <Rosette />
                 <div className="hero-text">
-                    <h1>Menunggu kelulusan</h1>
+                    <h1>Waiting for approval</h1>
                     <p className="figure"><CountUp value={total.sen} format={rmWhole} /></p>
-                    <p>{total.count === 0 ? 'Tiada bayaran yang menunggu.' : `${total.count} bayaran.`} Setiap bayaran {rm(approval_limit)} ke atas disahkan oleh dua orang.</p>
+                    <p>{total.count === 0 ? 'No payments are waiting.' : `${plural(total.count, 'payment')}.`} Every payment of {rm(approval_limit)} or more is confirmed by two people.</p>
                 </div>
             </section>
 
             {rows.data.length === 0 ? (
                 <div className="none">
-                    <p>Bila seseorang mengesahkan bayaran besar, ia akan muncul di sini untuk orang kedua.</p>
-                    <Link href="/semakan?tab=hijau" className="button">Ke Semakan</Link>
+                    <p>When someone confirms a large payment, it appears here for a second person.</p>
+                    <Link href="/review?tab=certain" className="button">Go to Review</Link>
                 </div>
             ) : (
                 <ul className="pairs" key={rows.current_page}>

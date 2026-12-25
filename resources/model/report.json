@@ -1,9 +1,9 @@
 {
     "floor": 0.6,
     "certain": {
-        "longgar": 1,
-        "logistik": 92,
-        "pokok": 97
+        "relaxed": 1,
+        "logistic": 92,
+        "trees": 97
     },
     "examples": 17450,
     "trees": 80,
@@ -25,9 +25,9 @@
         "remembered": 1.0
     },
     "results": {
-        "biasa": {
-            "baru": {
-                "peraturan": {
+        "normal": {
+            "first": {
+                "rules": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 1402,
@@ -38,7 +38,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "gabungan": {
+                "combined": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 1402,
@@ -49,7 +49,7 @@
                     "added_right": 258,
                     "added_wrong": 19
                 },
-                "longgar": {
+                "relaxed": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 2412,
@@ -60,7 +60,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "pokok": {
+                "trees": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 2421,
@@ -71,7 +71,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "logistik": {
+                "logistic": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 2343,
@@ -83,8 +83,8 @@
                     "added_wrong": 0
                 }
             },
-            "ingat": {
-                "peraturan": {
+            "later": {
+                "rules": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 2341,
@@ -95,7 +95,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "gabungan": {
+                "combined": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 2341,
@@ -106,7 +106,7 @@
                     "added_right": 55,
                     "added_wrong": 14
                 },
-                "longgar": {
+                "relaxed": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 2643,
@@ -117,7 +117,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "pokok": {
+                "trees": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 2795,
@@ -128,7 +128,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "logistik": {
+                "logistic": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 2728,
@@ -141,9 +141,9 @@
                 }
             }
         },
-        "kotor": {
-            "baru": {
-                "peraturan": {
+        "messy": {
+            "first": {
+                "rules": {
                     "total": 4147,
                     "payable": 3422,
                     "auto_right": 1144,
@@ -154,7 +154,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "gabungan": {
+                "combined": {
                     "total": 4147,
                     "payable": 3422,
                     "auto_right": 1144,
@@ -165,7 +165,7 @@
                     "added_right": 280,
                     "added_wrong": 18
                 },
-                "longgar": {
+                "relaxed": {
                     "total": 4147,
                     "payable": 3422,
                     "auto_right": 2169,
@@ -176,7 +176,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "pokok": {
+                "trees": {
                     "total": 4147,
                     "payable": 3422,
                     "auto_right": 2170,
@@ -187,7 +187,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "logistik": {
+                "logistic": {
                     "total": 4147,
                     "payable": 3422,
                     "auto_right": 2061,
@@ -199,8 +199,8 @@
                     "added_wrong": 0
                 }
             },
-            "ingat": {
-                "peraturan": {
+            "later": {
+                "rules": {
                     "total": 4147,
                     "payable": 3422,
                     "auto_right": 1954,
@@ -211,7 +211,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "gabungan": {
+                "combined": {
                     "total": 4147,
                     "payable": 3422,
                     "auto_right": 1954,
@@ -222,7 +222,7 @@
                     "added_right": 123,
                     "added_wrong": 13
                 },
-                "longgar": {
+                "relaxed": {
                     "total": 4147,
                     "payable": 3422,
                     "auto_right": 2367,
@@ -233,7 +233,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "pokok": {
+                "trees": {
                     "total": 4147,
                     "payable": 3422,
                     "auto_right": 2459,
@@ -244,7 +244,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "logistik": {
+                "logistic": {
                     "total": 4147,
                     "payable": 3422,
                     "auto_right": 2386,
@@ -257,9 +257,9 @@
                 }
             }
         },
-        "yuran": {
-            "baru": {
-                "peraturan": {
+        "fees": {
+            "first": {
+                "rules": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 1397,
@@ -270,7 +270,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "gabungan": {
+                "combined": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 1397,
@@ -281,7 +281,7 @@
                     "added_right": 2,
                     "added_wrong": 0
                 },
-                "longgar": {
+                "relaxed": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 1619,
@@ -292,7 +292,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "pokok": {
+                "trees": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 1578,
@@ -303,7 +303,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "logistik": {
+                "logistic": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 2034,
@@ -315,8 +315,8 @@
                     "added_wrong": 0
                 }
             },
-            "ingat": {
-                "peraturan": {
+            "later": {
+                "rules": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 1429,
@@ -327,7 +327,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "gabungan": {
+                "combined": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 1429,
@@ -338,7 +338,7 @@
                     "added_right": 2,
                     "added_wrong": 0
                 },
-                "longgar": {
+                "relaxed": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 1477,
@@ -349,7 +349,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "pokok": {
+                "trees": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 763,
@@ -360,7 +360,7 @@
                     "added_right": 0,
                     "added_wrong": 0
                 },
-                "logistik": {
+                "logistic": {
                     "total": 3866,
                     "payable": 3366,
                     "auto_right": 1554,

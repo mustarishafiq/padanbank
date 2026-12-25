@@ -4,7 +4,7 @@ import Bars from '../charts/Bars';
 import Collection, { type CollectionPoint } from '../charts/Collection';
 import Flow from '../charts/Flow';
 import Incoming, { type IncomingData } from '../charts/Incoming';
-import { day, month as monthName, rm, rmWhole } from '../money';
+import { day, month as monthName, plural, rm, rmWhole } from '../money';
 import CountUp from '../parts/CountUp';
 import Icon from '../parts/Icon';
 import Rosette from '../parts/Rosette';
@@ -31,12 +31,12 @@ export default function Dashboard({ months, month, working, flow, incoming, coll
     if (months.length === 0) {
         return (
             <section className="hero welcome">
-                <Head title="Ringkasan" />
+                <Head title="Dashboard" />
                 <Rosette />
                 <div className="hero-text">
-                    <h1>{working ? 'Fail sedang diproses' : 'Mula dengan dua fail'}</h1>
-                    <p>{working ? 'Ringkasan akan muncul di sini sebaik sahaja siap.' : 'Muat naik senarai invois dan penyata bank. PadanBank akan cari siapa yang dah bayar.'}</p>
-                    <Link href="/muat-naik" className="button gold">Muat naik fail</Link>
+                    <h1>{working ? 'Processing your files' : 'Start with two files'}</h1>
+                    <p>{working ? 'The dashboard appears here as soon as they are ready.' : 'Upload your invoice list and bank statement. PadanBank finds out who has paid.'}</p>
+                    <Link href="/upload" className="button gold">Upload files</Link>
                 </div>
             </section>
         );
@@ -44,23 +44,23 @@ export default function Dashboard({ months, month, working, flow, incoming, coll
 
     const total = statuses.reduce((sum, s) => sum + flow[s.key].sen, 0);
     const rate = invoices.billed ? Math.round((invoices.paid / invoices.billed) * 100) : 0;
-    const next: [string, string] | null = to_approve ? ['/kelulusan', `Semak ${to_approve} permohonan`] : flow.hijau.count ? ['/semakan?tab=hijau', `Sahkan ${flow.hijau.count} yang pasti`] : flow.kuning.count ? ['/semakan?tab=kuning', `Semak ${flow.kuning.count} bayaran`] : null;
+    const next: [string, string] | null = to_approve ? ['/approvals', `Review ${plural(to_approve, 'request')}`] : flow.certain.count ? ['/review?tab=certain', `Confirm ${flow.certain.count} certain`] : flow.review.count ? ['/review?tab=review', `Review ${plural(flow.review.count, 'payment')}`] : null;
 
     return (
         <>
-            <Head title="Ringkasan" />
+            <Head title="Dashboard" />
             {months.length > 1 && (
-                <nav className="chips" aria-label="Tempoh">
-                    <Link href="/" preserveScroll preserveState aria-current={month === null ? 'true' : undefined}>Semua</Link>
-                    {months.map((m) => <Link key={m} href={`/?bulan=${m}`} preserveScroll preserveState aria-current={month === m ? 'true' : undefined}>{monthName(m)}</Link>)}
+                <nav className="chips" aria-label="Period">
+                    <Link href="/" preserveScroll preserveState aria-current={month === null ? 'true' : undefined}>All</Link>
+                    {months.map((m) => <Link key={m} href={`/?month=${m}`} preserveScroll preserveState aria-current={month === m ? 'true' : undefined}>{monthName(m)}</Link>)}
                 </nav>
             )}
 
             <section className="hero">
                 <div className="hero-text">
-                    <h1>Duit masuk</h1>
+                    <h1>Money in</h1>
                     <p className="figure"><CountUp value={total} format={rmWhole} /></p>
-                    <p>{total === 0 ? 'Tiada bayaran dalam tempoh ini.' : flow.sah.sen === total ? 'Semuanya dah disahkan.' : `${rm(total - flow.sah.sen)} masih menunggu keputusan.`}</p>
+                    <p>{total === 0 ? 'No payments in this period.' : flow.confirmed.sen === total ? 'Everything is confirmed.' : `${rm(total - flow.confirmed.sen)} still needs a decision.`}</p>
                     {next && <Link href={next[0]} className="button gold">{next[1]}</Link>}
                 </div>
                 <Flow flow={flow} />
@@ -68,35 +68,35 @@ export default function Dashboard({ months, month, working, flow, incoming, coll
 
             <dl className="stats">
                 <div>
-                    <dt>Invois dah dikutip</dt>
+                    <dt>Invoices collected</dt>
                     <dd><CountUp value={rate} format={(n) => `${n}%`} /></dd>
                     <div className="meter"><i style={{ width: `${rate}%` }} /></div>
                 </div>
                 <div>
-                    <dt>Belum dikutip</dt>
+                    <dt>Not collected</dt>
                     <dd><CountUp value={invoices.balance} format={rmWhole} /></dd>
-                    <p>{invoices.open} invois masih terbuka</p>
+                    <p>{plural(invoices.open, 'open invoice')}</p>
                 </div>
                 <div>
-                    <dt>Purata masa bayar</dt>
-                    <dd>{invoices.days_to_pay === null ? 'Belum ada' : <CountUp value={invoices.days_to_pay} format={(n) => `${n} hari`} />}</dd>
-                    <p>{invoices.days_to_pay === null ? 'Sahkan padanan untuk mula mengira' : 'Dari tarikh invois hingga bayaran'}</p>
+                    <dt>Average time to pay</dt>
+                    <dd>{invoices.days_to_pay === null ? 'None yet' : <CountUp value={invoices.days_to_pay} format={(n) => `${plural(n, 'day')}`} />}</dd>
+                    <p>{invoices.days_to_pay === null ? 'Confirm a match to start counting' : 'From invoice date to payment'}</p>
                 </div>
                 <div>
-                    <dt>Bukan bayaran invois</dt>
+                    <dt>Not for an invoice</dt>
                     <dd><CountUp value={aside.sen} format={rmWhole} /></dd>
-                    <p>{aside.count === 0 ? 'Tiada yang diasingkan' : <Link href="/semakan?tab=asing">{aside.count} diasingkan</Link>}</p>
+                    <p>{aside.count === 0 ? 'Nothing set aside' : <Link href="/review?tab=aside">{aside.count} set aside</Link>}</p>
                 </div>
             </dl>
 
             <div className="charts">
                 <Incoming data={incoming} />
-                <Bars title="Umur baki invois" note={aging.as_of ? `Setakat ${day(aging.as_of)}, tarikh terakhir dalam data` : ''} name="Umur" bars={aging.buckets.map((b, i) => ({ ...b, shade: i + 1 }))} />
+                <Bars title="Age of unpaid invoices" note={aging.as_of ? `As of ${day(aging.as_of)}, the last date in the data` : ''} name="Age" bars={aging.buckets.map((b, i) => ({ ...b, shade: i + 1 }))} />
                 <Collection points={collection} />
-                <Bars title="Baki tertinggi" note="Pelanggan yang paling banyak belum bayar" name="Pelanggan" bars={debtors.map((d) => ({ label: d.customer, sen: d.sen, detail: `${d.count} invois` }))} />
+                <Bars title="Highest balances" note="Customers who owe the most" name="Customer" bars={debtors.map((d) => ({ label: d.customer, sen: d.sen, detail: plural(d.count, 'invoice') }))} />
             </div>
 
-            <a href="/export" className="button wide-button"><Icon name="download" size={20} />Muat turun Excel</a>
+            <a href="/export" className="button wide-button"><Icon name="download" size={20} />Download Excel</a>
         </>
     );
 }

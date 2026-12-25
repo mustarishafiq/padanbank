@@ -11,7 +11,7 @@ export type Invoice = {
 
 export type Pairing = {
     id: number;
-    band: 'hijau' | 'kuning' | null;
+    band: 'certain' | 'review' | null;
     score: number | null;
     reasons: { label: string; points: number }[];
     difference_sen: number;
@@ -34,11 +34,11 @@ export type Row = {
     returned: { note: string; by: string } | null;
 };
 
-/** Status dalam aliran duit. */
-export type Status = 'kuning' | 'hijau' | 'merah' | 'sah' | 'tunggu';
-export type Tab = Exclude<Status, 'tunggu'> | 'asing';
+/** Status in the money flow. */
+export type Status = 'review' | 'certain' | 'unmatched' | 'confirmed' | 'pending';
+export type Tab = Exclude<Status, 'pending'> | 'aside';
 
-export type Filter = { q: string; bulan: string; susun: 'tarikh' | 'jumlah' };
+export type Filter = { q: string; month: string; sort: 'date' | 'amount' };
 export type Reason = { key: string; label: string };
 
 export type Page<T> = { data: T[]; current_page: number; last_page: number; total: number; prev_page_url: string | null; next_page_url: string | null };
@@ -50,14 +50,14 @@ export type Shared = {
     flash: { id: string; notice: string | null; problem: string | null } | null;
 };
 
-/** Susunan ini disemak untuk buta warna: jiran sentiasa boleh dibezakan. */
+/** This order was checked for colour blindness: neighbours can always be told apart. */
 export const statuses: { key: Status; label: string }[] = [
-    { key: 'sah', label: 'Disahkan' },
-    { key: 'hijau', label: 'Pasti' },
-    { key: 'tunggu', label: 'Tunggu lulus' },
-    { key: 'kuning', label: 'Perlu semak' },
-    { key: 'merah', label: 'Tiada padanan' },
+    { key: 'confirmed', label: 'Confirmed' },
+    { key: 'certain', label: 'Certain' },
+    { key: 'pending', label: 'In approval' },
+    { key: 'review', label: 'To review' },
+    { key: 'unmatched', label: 'No match' },
 ];
 
-/** "Tunggu lulus" hanya ditunjukkan bila ada bayaran yang menunggu. */
-export const shown = (has: (key: Status) => boolean) => statuses.filter((s) => s.key !== 'tunggu' || has('tunggu'));
+/** "In approval" is only shown when payments are waiting. */
+export const shown = (has: (key: Status) => boolean) => statuses.filter((s) => s.key !== 'pending' || has('pending'));

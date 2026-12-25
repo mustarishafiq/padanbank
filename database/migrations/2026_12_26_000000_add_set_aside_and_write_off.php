@@ -18,7 +18,7 @@ return new class extends Migration
         Schema::table('invoices', fn (Blueprint $t) => $t->bigInteger('written_off_sen')->default(0));
         Schema::table('invoice_pairing', fn (Blueprint $t) => $t->bigInteger('written_off_sen')->default(0));
 
-        // Satu takrif baki untuk semua query, dikira oleh database sendiri.
+        // One definition of the balance for every query, worked out by the database itself.
         DB::statement('ALTER TABLE invoices ADD COLUMN balance_sen bigint GENERATED ALWAYS AS (amount_sen - paid_sen - written_off_sen) STORED');
         DB::statement('ALTER TABLE invoices DROP CONSTRAINT invoices_paid_within_amount');
         DB::statement('ALTER TABLE invoices ADD CONSTRAINT invoices_settled_within_amount CHECK (amount_sen > 0 AND paid_sen >= 0 AND written_off_sen >= 0 AND paid_sen + written_off_sen <= amount_sen)');

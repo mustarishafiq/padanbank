@@ -51,7 +51,7 @@ return new class extends Migration
             $t->id();
             $t->foreignId('bank_transaction_id')->constrained();
             $t->string('status', 10); // suggested | confirmed | rejected
-            $t->string('band', 10)->nullable(); // hijau | kuning; null untuk padanan manual
+            $t->string('band', 10)->nullable(); // hijau (certain) | kuning (needs review); null for a match made by hand
             $t->unsignedSmallInteger('score')->nullable();
             $t->jsonb('reasons')->default('[]');
             $t->bigInteger('difference_sen');
@@ -86,7 +86,7 @@ return new class extends Migration
             $t->timestamp('created_at')->useCurrent();
         });
 
-        // Lapisan terakhir: walaupun kod tersilap, database tetap tolak data kewangan yang mustahil.
+        // The last guard: even if the code is wrong, the database refuses impossible money data.
         DB::statement('ALTER TABLE invoices ADD CONSTRAINT invoices_paid_within_amount CHECK (amount_sen > 0 AND paid_sen >= 0 AND paid_sen <= amount_sen)');
         DB::statement('ALTER TABLE bank_transactions ADD CONSTRAINT bank_transactions_positive CHECK (amount_sen > 0)');
         DB::statement("CREATE UNIQUE INDEX pairings_one_confirmed ON pairings (bank_transaction_id) WHERE status = 'confirmed'");

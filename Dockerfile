@@ -22,6 +22,6 @@ COPY --from=vendor /app/vendor vendor
 COPY --from=assets /app/public/build public/build
 RUN php artisan package:discover
 ENTRYPOINT ["sh", "docker/entrypoint.sh"]
-# Server terbina dalam PHP: cukup untuk demo, bukan untuk production.
+# PHP's built-in server: enough for a demo, not for production.
 ENV PHP_CLI_SERVER_WORKERS=4
 CMD ["php", "artisan", "serve", "--host=0.0.0.0", "--port=8000", "--no-reload"]

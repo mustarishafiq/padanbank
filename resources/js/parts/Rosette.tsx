@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 
-/** Roset guilloche, corak berputar yang biasa diukir pada wang kertas. */
+/** A guilloche rosette, the spinning pattern often engraved on banknotes. */
 export default function Rosette() {
     const paths = useMemo(() => Array.from({ length: 30 }, (_, i) => {
         const phase = (i / 30) * Math.PI * 2;

@@ -7,11 +7,11 @@ use Random\Engine\Mt19937;
 use Random\Randomizer;
 
 /**
- * Data rekaan dengan jawapan yang diketahui. Semua syarikat dan orang di sini tidak wujud.
+ * Invented data with known answers. None of the companies or people here exist.
  *
- * Seed sama menghasilkan data sama. Bulan 2 dengan seed sama guna pelanggan yang sama,
- * supaya kesan "ingat nama" boleh diukur. $mess = 3 menggandakan tiga kali nama terpotong, salah taip,
- * nombor invois silap dan bayaran dua kali. $fixedFees: setiap pelanggan bayar yuran yang sama setiap kali.
+ * The same seed gives the same data. Month 2 with the same seed uses the same customers,
+ * so the effect of remembering names can be measured. $mess = 3 triples the cut-off names, typing mistakes,
+ * wrong invoice numbers and double payments. $fixedFees: each customer pays the same fee every time.
  */
 final class DemoDataset
 {
@@ -37,7 +37,7 @@ final class DemoDataset
     {
         $this->r = new Randomizer(new Mt19937($seed));
         $customers = $this->customers(intdiv($invoiceCount, 3));
-        // Pelanggan dijana dahulu, jadi kedua-dua bulan berkongsi senarai yang sama.
+        // Customers are generated first, so both months share the same list.
         $this->r = new Randomizer(new Mt19937($seed * 1000 + $month));
         $this->build($customers, $month, $invoiceCount);
     }
@@ -59,7 +59,7 @@ final class DemoDataset
         $open = [];
         for ($i = 0; $i < $count; $i++) {
             $customer = $this->pick($customers);
-            // Separuh harga bulat, supaya jumlah yang sama memang berlaku.
+            // Half the prices are round, so equal amounts really do happen.
             $amount = $this->chance(50) ? $this->r->getInt(2, 60) * 5000 : $this->r->getInt(4500, 480000);
             if ($this->fixedFees) {
                 $amount = [15000, 25000, 50000][crc32($customer['name']) % 3];
@@ -80,13 +80,13 @@ final class DemoDataset
                 $size = count($invoices) > 1 && $this->chance(25) ? min(count($invoices), $this->r->getInt(2, 3)) : 1;
                 $group = array_splice($invoices, 0, $size);
                 if ($this->chance(12)) {
-                    continue; // belum bayar
+                    continue; // not paid yet
                 }
                 $this->pay($customer, $group);
             }
         }
 
-        // Duit masuk yang memang tiada invois.
+        // Money in that has no invoice at all.
         for ($i = 0; $i < intdiv($count, 12); $i++) {
             $this->transactions[] = [
                 'date' => gmdate('Y-m-d', $start + $this->r->getInt(5, 40) * 86400),
@@ -105,30 +105,30 @@ final class DemoDataset
         $total = array_sum(array_column($group, 'amount'));
         $roll = $this->r->getInt(1, 100);
         $amount = match (true) {
-            $roll <= 4 => $total - $this->pick([50, 100, 200]),       // caj bank ditolak
-            $roll <= 8 => intdiv($total, 2),                          // bayar separuh
+            $roll <= 4 => $total - $this->pick([50, 100, 200]),       // bank fee deducted
+            $roll <= 8 => intdiv($total, 2),                          // half paid
             default => $total,
         };
 
         $payer = strtoupper($customer['paysPersonally'] ? $customer['owner'] : $customer['name']);
         if ($this->chance(30 * $this->mess)) {
-            $payer = rtrim(substr($payer, 0, 20)); // bank potong nama
+            $payer = rtrim(substr($payer, 0, 20)); // the bank cuts the name off
         }
         if ($this->chance(8 * $this->mess) && strlen($payer) > 8) {
-            $payer = substr_replace($payer, '', $this->r->getInt(3, strlen($payer) - 2), 1); // salah taip
+            $payer = substr_replace($payer, '', $this->r->getInt(3, strlen($payer) - 2), 1); // typing mistake
         }
 
         $refs = '';
         if ($this->chance(55)) {
             $numbers = array_map(fn ($i) => substr($i['number'], 4), $group);
             if ($this->chance(4 * $this->mess)) {
-                $numbers[0] = (string) ((int) $numbers[0] + 1); // pelanggan silap taip nombor invois
+                $numbers[0] = (string) ((int) $numbers[0] + 1); // customer mistypes the invoice number
             }
             $refs = match ($this->r->getInt(1, 4)) {
                 1 => 'INV-'.implode(' INV-', $numbers),
                 2 => 'INV'.implode(' ', $numbers),
                 3 => 'inv '.implode('/', $numbers),
-                4 => implode(' ', $numbers), // nombor sahaja
+                4 => implode(' ', $numbers), // numbers only
             };
         }
 
@@ -142,7 +142,7 @@ final class DemoDataset
         ];
         $this->transactions[] = $payment;
 
-        if ($this->chance(3 * $this->mess)) { // terbayar dua kali
+        if ($this->chance(3 * $this->mess)) { // paid twice
             $this->transactions[] = [
                 ...$payment,
                 'date' => gmdate('Y-m-d', strtotime($payment['date'].' UTC') + $this->r->getInt(1, 6) * 86400),
@@ -154,7 +154,7 @@ final class DemoDataset
 
     public function invoicesCsv(): string
     {
-        return self::csv(['No Invois', 'Pelanggan', 'Tarikh', 'Jumlah'], array_map(fn ($i) => [
+        return self::csv(['Invoice No', 'Customer', 'Date', 'Amount'], array_map(fn ($i) => [
             $i['number'], $i['customer'], self::dmy($i['date']), substr(Money::format($i['amount']), 2),
         ], $this->invoices));
     }
@@ -162,11 +162,11 @@ final class DemoDataset
     public function bankCsv(): string
     {
         $rows = array_map(fn ($t) => [self::dmy($t['date']), $t['description'], $t['reference'], '', substr(Money::format($t['amount']), 2)], $this->transactions);
-        // Duit keluar turut ada dalam penyata sebenar, dan mesti dilangkau.
+        // Real statements also list money going out, which must be skipped.
         array_splice($rows, 3, 0, [[$rows[3][0], 'BIL ELEKTRIK', '90000001', '412.35', '']]);
         array_splice($rows, 9, 0, [[$rows[9][0], 'CAJ PERKHIDMATAN', '90000002', '10.00', '']]);
 
-        return self::csv(['Tarikh', 'Keterangan', 'Rujukan', 'Debit', 'Kredit'], $rows);
+        return self::csv(['Date', 'Description', 'Reference', 'Debit', 'Credit'], $rows);
     }
 
     private static function dmy(string $date): string

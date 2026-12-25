@@ -43,16 +43,16 @@ class User extends Authenticatable
         return $this->hasMany(Membership::class);
     }
 
-    /** Keahlian dalam syarikat semasa. */
+    /** Membership in the current company. */
     public function membership(): HasOne
     {
         return $this->hasOne(Membership::class)->where('company_id', Tenant::current());
     }
 
-    /** Tanpa keahlian, jawapannya sentiasa yang paling terhad. */
+    /** Without a membership, the answer is always the most limited one. */
     protected function role(): Attribute
     {
-        // Jangan simpan dalam cache: peranan bertukar bersama syarikat.
+        // Do not cache: the role changes with the company.
         return Attribute::get(fn () => $this->membership?->role ?? Role::Staff)->withoutObjectCaching();
     }
 

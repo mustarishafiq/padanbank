@@ -22,7 +22,7 @@ class Company extends Model
         return self::findOrFail(Tenant::id());
     }
 
-    /** Bayaran sebesar ini atau lebih perlu dua orang. */
+    /** Payments of this size or more need two people. */
     public static function approvalLimit(): int
     {
         return self::current()->approval_limit_sen;

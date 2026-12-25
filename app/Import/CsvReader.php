@@ -7,8 +7,8 @@ use DateTimeImmutable;
 use InvalidArgumentException;
 
 /**
- * Baca CSV penyata bank atau senarai invois.
- * Baris yang rosak dilaporkan dengan nombor barisnya, bukan dibuang senyap-senyap.
+ * Reads a CSV bank statement or invoice list.
+ * Bad rows are reported with their row number, never dropped silently.
  */
 final class CsvReader
 {
@@ -27,14 +27,14 @@ final class CsvReader
         ],
     ];
 
-    private const NAMES = ['date' => 'Tarikh', 'description' => 'Keterangan', 'amount' => 'Kredit atau Jumlah', 'number' => 'No Invois', 'customer' => 'Pelanggan'];
+    private const NAMES = ['date' => 'Date', 'description' => 'Description', 'amount' => 'Credit or Amount', 'number' => 'Invoice No', 'customer' => 'Customer'];
 
     /** @return array{rows: list<array<string, mixed>>, skipped: int, errors: list<array{row: int, message: string}>} */
     public static function read(string $contents, string $kind): array
     {
         $contents = preg_replace('/^\xEF\xBB\xBF/', '', $contents);
         if (! mb_check_encoding($contents, 'UTF-8')) {
-            $contents = mb_convert_encoding($contents, 'UTF-8', 'Windows-1252'); // CSV lama dari Excel
+            $contents = mb_convert_encoding($contents, 'UTF-8', 'Windows-1252'); // older CSV files from Excel
         }
         $contents = str_replace("\0", '', $contents);
 
@@ -49,7 +49,7 @@ final class CsvReader
             $value = fn (string $field) => isset($columns[$field]) ? trim($cells[$columns[$field]] ?? '') : '';
 
             try {
-                // Duit keluar: kredit kosong, sifar atau negatif.
+                // Money going out: credit is empty, zero or negative.
                 if ($kind === 'bank' && preg_match('/^(|-|-.+|\(.+\)|0+(\.0+)?)$/', $value('amount'))) {
                     $skipped++;
 
@@ -57,15 +57,15 @@ final class CsvReader
                 }
                 $row = ['date' => self::date($value('date')), 'amount_sen' => Money::parse($value('amount'))];
                 if ($row['amount_sen'] === 0) {
-                    throw new InvalidArgumentException('Jumlah invois tak boleh kosong atau sifar.');
+                    throw new InvalidArgumentException('An invoice amount cannot be empty or zero.');
                 }
                 foreach ($kind === 'bank' ? ['description', 'reference'] : ['number', 'customer'] as $field) {
                     $row[$field] = $value($field);
                     if ($row[$field] === '' && $field !== 'reference') {
-                        throw new InvalidArgumentException(self::NAMES[$field].' kosong.');
+                        throw new InvalidArgumentException(self::NAMES[$field].' is empty.');
                     }
                     if (mb_strlen($row[$field]) > 255) {
-                        throw new InvalidArgumentException('Teks melebihi 255 aksara.');
+                        throw new InvalidArgumentException('The text is over 255 characters.');
                     }
                 }
                 $rows[] = $row;
@@ -77,7 +77,7 @@ final class CsvReader
         return compact('rows', 'skipped', 'errors');
     }
 
-    /** Penyata bank selalu ada beberapa baris maklumat akaun sebelum header, jadi cari dalam 20 baris pertama. */
+    /** Bank statements often have a few lines of account details before the header, so look in the first 20 rows. */
     private static function locateHeader(string $contents, string $kind): array
     {
         $best = [];
@@ -113,12 +113,12 @@ final class CsvReader
         }
 
         $names = implode(', ', array_map(fn ($f) => self::NAMES[$f], $best ?: ['date', 'amount']));
-        throw new InvalidArgumentException("Lajur tak dijumpai: {$names}. Semak baris tajuk dalam fail CSV, kemudian muat naik semula.");
+        throw new InvalidArgumentException("Columns not found: {$names}. Check the header row of your CSV file, then upload it again.");
     }
 
     private static function date(string $value): string
     {
-        // Format Malaysia: hari dulu. 03/04/2026 ialah 3 April.
+        // Malaysian format: day first. 03/04/2026 is 3 April.
         foreach (['!d/m/Y', '!Y-m-d', '!d-m-Y', '!d M Y', '!d-M-Y', '!d/m/y'] as $format) {
             $date = DateTimeImmutable::createFromFormat($format, $value);
             $problems = DateTimeImmutable::getLastErrors();
@@ -126,6 +126,6 @@ final class CsvReader
                 return $date->format('Y-m-d');
             }
         }
-        throw new InvalidArgumentException("Tarikh \"{$value}\" tak dapat dibaca. Guna format 31/12/2026.");
+        throw new InvalidArgumentException("The date \"{$value}\" cannot be read. Use the format 31/12/2026.");
     }
 }

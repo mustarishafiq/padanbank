@@ -2,7 +2,7 @@
 
 namespace App\Matching;
 
-/** Keluarkan nama pembayar daripada teks penyata, dan ukur keserupaan nama. */
+/** Extracts the payer name from statement text, and measures how similar names are. */
 final class PayerName
 {
     private const NOISE = [
@@ -11,26 +11,26 @@ final class PayerName
         'BHD', 'BERHAD', 'SDN', 'ENTERPRISE', 'ENT', 'TRADING', 'RESOURCES', 'PLT', 'SYARIKAT', 'THE', 'CO', 'AND', 'M',
     ];
 
-    /** Kunci stabil untuk kamus nama: huruf besar, tanpa nombor dan perkataan am. */
+    /** A stable key for learned names: capitals, without numbers or common words. */
     public static function key(string $text): string
     {
         $text = preg_replace("/['’`.]/u", '', mb_strtoupper($text));
-        // Token bercampur nombor ialah rujukan, bukan nama.
+        // A token mixed with digits is a reference, not a name.
         $text = preg_replace('/[^\s]*\d[^\s]*/u', ' ', $text);
         $tokens = preg_split('/[^\p{L}]+/u', $text, -1, PREG_SPLIT_NO_EMPTY);
 
         return implode(' ', array_values(array_filter($tokens, fn ($t) => ! in_array($t, self::NOISE, true))));
     }
 
-    /** Identiti pelanggan. "Ali Trading" dan "Ali Enterprise" kekal dua pelanggan berlainan. */
+    /** Customer identity. "Ali Trading" and "Ali Enterprise" stay two different customers. */
     public static function customer(string $name): string
     {
         return mb_strtoupper(trim(preg_replace('/\s+/u', ' ', $name)));
     }
 
     /**
-     * 0.0 - 1.0. Setiap perkataan dipadankan dengan perkataan paling serupa di sebelah sana,
-     * jadi susunan tak penting dan nama yang dipotong bank ("KEDAI RUNCIT MAJ") masih dikenali.
+     * 0.0 - 1.0. Each word is matched with the most similar word on the other side,
+     * so order does not matter and names cut off by the bank ("KEDAI RUNCIT MAJ") are still recognised.
      */
     public static function similarity(string $a, string $b): float
     {
@@ -67,7 +67,7 @@ final class PayerName
                 }
                 $long = max(strlen($word), strlen($other));
                 $ratio = 1 - levenshtein(substr($word, 0, 255), substr($other, 0, 255)) / $long;
-                // Bawah 0.7 biasanya perkataan yang memang berlainan.
+                // Below 0.7 they are usually different words.
                 $best = max($best, $ratio >= 0.7 ? $ratio : 0.0);
             }
             $total += $weight;

@@ -25,19 +25,19 @@ class BankTransaction extends Model
         return $this->hasMany(Pairing::class);
     }
 
-    /** Cadangan, permohonan atau padanan yang sah. Yang ditolak tak dikira. */
+    /** A live suggestion, request or match. Rejected ones do not count. */
     public function pairing(): HasOne
     {
         return $this->hasOne(Pairing::class)->whereIn('status', ['suggested', 'pending', 'confirmed']);
     }
 
-    /** Permohonan terakhir yang dipulangkan penyelia, dengan sebabnya. */
+    /** The last request a supervisor sent back, with the reason. */
     public function returned(): HasOne
     {
         return $this->hasOne(Pairing::class)->ofMany(['id' => 'max'], fn ($q) => $q->where('status', 'rejected')->whereNotNull('return_note'));
     }
 
-    /** Masih menunggu keputusan: belum disahkan, tak menunggu kelulusan dan tak diasingkan. */
+    /** Still needs a decision: not confirmed, not waiting for approval and not set aside. */
     public function scopeUndecided(Builder $q): void
     {
         $q->whereNull('set_aside_at')->whereDoesntHave('pairings', fn ($p) => $p->whereIn('status', ['confirmed', 'pending']));

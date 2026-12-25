@@ -2,23 +2,23 @@
 
 namespace App\Support;
 
-/** Sebab duit masuk bukan bayaran invois. */
+/** Why money in is not payment for an invoice. */
 enum SetAsideReason: string
 {
-    case Transfer = 'pindahan';
-    case Refund = 'pulangan';
-    case Interest = 'faedah';
+    case Transfer = 'transfer';
+    case Refund = 'refund';
+    case Interest = 'interest';
     case Deposit = 'deposit';
-    case Other = 'lain';
+    case Other = 'other';
 
     public function label(): string
     {
         return match ($this) {
-            self::Transfer => 'Pindahan antara akaun sendiri',
-            self::Refund => 'Pulangan duit daripada pembekal',
-            self::Interest => 'Faedah atau dividen',
-            self::Deposit => 'Deposit atau pendahuluan',
-            self::Other => 'Lain-lain',
+            self::Transfer => 'Transfer between own accounts',
+            self::Refund => 'Refund from a supplier',
+            self::Interest => 'Interest or dividend',
+            self::Deposit => 'Deposit or advance',
+            self::Other => 'Other',
         };
     }
 }

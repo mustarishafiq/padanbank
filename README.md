@@ -6,7 +6,7 @@
 
 ![PadanBank in use](docs/screenshots/demo.gif)
 
-**Stack:** Laravel 13, PHP 8.3 (including the machine learning), PostgreSQL 16, Inertia, React 19, TypeScript, Motion, Docker, GitHub Actions. The interface is in Malay.
+**Stack:** Laravel 13, PHP 8.3 (including the machine learning), PostgreSQL 16, Inertia, React 19, TypeScript, Motion, Docker, GitHub Actions.
 
 [The problem](#the-problem), [Screens](#screens), [Run it](#run-it), [Scoring](#how-a-match-is-scored), [Accuracy](#accuracy), [Machine learning](#does-machine-learning-help), [Many companies](#keeping-companies-apart), [API](#api-and-webhook), [Architecture](#architecture), [Engineering decisions](#engineering-decisions)
 
@@ -23,9 +23,9 @@ Someone in accounts opens the bank statement, opens the invoice list, and checks
 
 PadanBank sorts each payment into one of three groups, and a person makes the final decision:
 
-- **Certain** (*Pasti*): strong clues, exact amount, no close rival. Can be confirmed in bulk.
-- **Needs review** (*Perlu semak*): a likely match, with the reasons shown.
-- **No match** (*Tiada padanan*): nothing similar enough. Search and pick invoices by hand.
+- **Certain**: strong clues, exact amount, no close rival. Can be confirmed in bulk.
+- **To review**: a likely match, with the reasons shown.
+- **No match**: nothing similar enough. Search and pick invoices by hand.
 
 ## Screens
 
@@ -75,7 +75,7 @@ Above a limit set by the admin, confirming becomes a request. A second person ap
 | Role | Can do |
 |---|---|
 | Staff | Upload, review, confirm small payments, request approval for large ones |
-| Supervisor (*Penyelia*) | Everything staff can, plus approve, undo and set aside large payments |
+| Supervisor | Everything staff can, plus approve, undo and set aside large payments |
 | Admin | Everything a supervisor can, plus manage people, the approval limit, API keys and the webhook |
 
 ### Many companies
@@ -131,10 +131,10 @@ docker compose up --build
 
 Open http://localhost:8000. Pick a demo account on the sign-in page (password `padanbank`): Aina is staff, Badrul is a supervisor, Citra is the admin. Start as Aina. Then:
 
-1. **Muat naik**: upload `samples/invois-september.csv`, then `samples/bank-september.csv`.
-2. **Semakan > Pasti**: confirm all. Some of the remaining payments soon become certain too, because their payer names are now known.
+1. **Upload**: add `samples/invoices-september.csv`, then `samples/bank-september.csv`.
+2. **Review > Certain**: confirm all. Some of the remaining payments soon become certain too, because their payer names are now known.
 3. Upload the same bank file again. It adds 0 rows.
-4. The demo limit is RM4,000, so a few of those payments are now waiting under **Kelulusan**. Sign in as Badrul in another browser and approve one.
+4. The demo limit is RM4,000, so a few of those payments are now waiting under **Approvals**. Sign in as Badrul in another browser and approve one.
 5. Switch to **Butik Seri Laut** at the top left. It already has data, and Badrul is only staff there.
 
 All sample companies and people are invented. The Docker setup is for demos: its passwords are public and it uses PHP's built-in server.
@@ -158,6 +158,8 @@ The database user must not be a superuser, because PostgreSQL skips row-level se
 </details>
 
 **Upgrading from an earlier version?** The old Docker setup used a superuser. Run `docker compose down -v` first. This deletes the demo data.
+
+CSV files can use English or Malay column names. Databases from the earlier Malay version are converted by a migration, but history entries already written stay in Malay.
 ## How a match is scored
 
 | Clue | Points |
@@ -178,7 +180,7 @@ These are rules, not machine learning. For money, each automatic decision must b
 
 `php artisan padan:benchmark` measures the rules on generated data with known answers: 3,866 payments from random seeds that were not used to choose the weights.
 
-| | Certain | Certain and correct | Needs review | Suggestion correct | No match |
+| | Certain | Certain and correct | To review | Suggestion correct | No match |
 |---|---|---|---|---|---|
 | First month | 36.3% | 100% | 35.1% | 96.2% | 28.6% |
 | After one month of confirmations | 60.6% | 100% | 21.6% | 93.5% | 17.8% |

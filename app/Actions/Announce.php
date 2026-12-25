@@ -10,13 +10,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 /**
- * Beritahu sistem luar bila status invois berubah.
- * Rekod dan giliran ditulis dalam transaksi yang sama dengan keputusan itu (queue ada dalam database yang sama),
- * jadi keputusan yang dibatalkan tak pernah dihantar, dan yang disimpan tak pernah terlepas.
+ * Tells other systems when an invoice's status changes.
+ * The record and the job are written in the same transaction as the decision (the queue lives in the same database),
+ * so a decision that is rolled back is never announced, and one that is saved is never missed.
  */
 final class Announce
 {
-    /** @param list<int> $invoiceIds yang baru disentuh; hanya yang bakinya kini sifar dihantar */
+    /** @param list<int> $invoiceIds just touched; only those with a zero balance are sent */
     public function settled(array $invoiceIds): void
     {
         $this->invoices('invoice.paid', array_values(Invoice::whereIn('id', $invoiceIds)->where('balance_sen', 0)->pluck('id')->all()));
@@ -36,10 +36,10 @@ final class Announce
     public function retry(WebhookDelivery $delivery): void
     {
         DB::transaction(function () use ($delivery) {
-            // Kemas kini bersyarat: dua klik serentak tetap satu penghantaran.
+            // A conditional update: two clicks at once are still one delivery.
             $again = WebhookDelivery::whereKey($delivery->id)->where('status', 'failed')->update(['status' => 'pending', 'attempts' => 0, 'error' => null]);
             if (! $again) {
-                throw new LedgerConflict('Penghantaran ini dah dicuba semula. Senarai telah dikemas kini.');
+                throw new LedgerConflict('This delivery was already tried again. The list is now up to date.');
             }
             DeliverWebhook::dispatch($delivery->id);
         });

@@ -20,26 +20,26 @@ trait UploadsFiles
         parent::setUp();
         $this->withoutVite();
         Storage::fake('local');
-        $this->company = Company::create(['name' => 'Kedai Ujian']);
+        $this->company = Company::create(['name' => 'Test Shop']);
         Tenant::use($this->company->id);
         $this->user = User::factory()->member()->create();
     }
 
     private function upload(string $kind, string $csv): Import
     {
-        $this->actingAs($this->user)->post('/muat-naik', ['kind' => $kind, 'file' => UploadedFile::fake()->createWithContent('fail.csv', $csv)])
-            ->assertSessionHasNoErrors()->assertRedirect('/muat-naik');
+        $this->actingAs($this->user)->post('/upload', ['kind' => $kind, 'file' => UploadedFile::fake()->createWithContent('file.csv', $csv)])
+            ->assertSessionHasNoErrors()->assertRedirect('/upload');
 
         return Import::latest('id')->first();
     }
 
     private function invoices(string ...$rows): Import
     {
-        return $this->upload('invoice', "No Invois,Pelanggan,Tarikh,Jumlah\n".implode("\n", $rows));
+        return $this->upload('invoice', "Invoice No,Customer,Date,Amount\n".implode("\n", $rows));
     }
 
     private function bank(string ...$rows): Import
     {
-        return $this->upload('bank', "Tarikh,Keterangan,Kredit\n".implode("\n", $rows));
+        return $this->upload('bank', "Date,Description,Credit\n".implode("\n", $rows));
     }
 }

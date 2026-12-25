@@ -1,7 +1,7 @@
 import { animate, useReducedMotion } from 'motion/react';
 import { useEffect, useRef } from 'react';
 
-/** Nombor berlari dari nilai lama ke nilai baru. Pembaca skrin terus dapat nilai akhir. */
+/** The number runs from the old value to the new one. Screen readers get the final value straight away. */
 export default function CountUp({ value, format }: { value: number; format: (n: number) => string }) {
     const ref = useRef<HTMLSpanElement>(null);
     const from = useRef(0);
@@ -14,7 +14,7 @@ export default function CountUp({ value, format }: { value: number; format: (n: 
         return () => run.stop();
     }, [value, still]);
 
-    // Nilai akhir memegang lebar sejak mula, supaya susun atur di sebelahnya tak bergerak semasa nombor berlari.
+    // The final value holds the width from the start, so the layout beside it does not move while the number runs.
     return (
         <span className="count-up">
             <span ref={ref} aria-hidden="true">{format(0)}</span>

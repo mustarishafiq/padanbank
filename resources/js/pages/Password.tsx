@@ -11,14 +11,14 @@ export default function Password({ forced }: { forced: boolean }) {
 
     return (
         <>
-            <Head title="Kata laluan" />
-            <div className="heading"><h1>{forced ? 'Pilih kata laluan sendiri' : 'Tukar kata laluan'}</h1></div>
-            {forced && <p className="lead">Kata laluan sekarang diberi oleh admin. Tukar dahulu, supaya hanya kau yang tahu.</p>}
-            <form className="sheet" onSubmit={(e) => { e.preventDefault(); form.post('/kata-laluan', { onError: () => form.reset('password', 'password_confirmation') }); }}>
-                {field('current', 'Kata laluan semasa', 'current-password')}
-                {field('password', 'Kata laluan baru (sekurang-kurangnya 10 aksara)', 'new-password')}
-                {field('password_confirmation', 'Taip sekali lagi', 'new-password')}
-                <button className="primary" disabled={form.processing}>Tukar kata laluan</button>
+            <Head title="Password" />
+            <div className="heading"><h1>{forced ? 'Choose your own password' : 'Change password'}</h1></div>
+            {forced && <p className="lead">An admin gave you your current password. Change it first, so only you know it.</p>}
+            <form className="sheet" onSubmit={(e) => { e.preventDefault(); form.post('/password', { onError: () => form.reset('password', 'password_confirmation') }); }}>
+                {field('current', 'Current password', 'current-password')}
+                {field('password', 'New password (at least 10 characters)', 'new-password')}
+                {field('password_confirmation', 'Type it again', 'new-password')}
+                <button className="primary" disabled={form.processing}>Change password</button>
             </form>
         </>
     );

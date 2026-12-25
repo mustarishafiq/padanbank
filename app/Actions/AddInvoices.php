@@ -8,7 +8,7 @@ use App\Models\AuditLog;
 use App\Models\Invoice;
 use Illuminate\Support\Facades\DB;
 
-/** Invois daripada sistem luar. Selamat diulang: nombor yang sama tak akan masuk dua kali. */
+/** Invoices from other systems. Safe to repeat: the same number is never added twice. */
 final class AddInvoices
 {
     /**
@@ -24,11 +24,12 @@ final class AddInvoices
                 ...$r, 'api_token_id' => $token->id, 'created_at' => now(), 'updated_at' => now(),
             ], $rows));
             if ($added > 0) {
-                AuditLog::create(['action' => 'api', 'summary' => "{$added} invois baru diterima daripada \"{$token->name}\""]);
+                $noun = $added === 1 ? 'invoice' : 'invoices';
+                AuditLog::create(['action' => 'api', 'summary' => "Received {$added} new {$noun} from \"{$token->name}\""]);
                 RefreshSuggestionsJob::dispatch();
             }
 
-            // Dibaca selepas menulis, supaya permintaan serentak pun mendapat jawapan yang benar.
+            // Read after writing, so requests at the same moment also get a true answer.
             $now = Invoice::whereIn('number', $numbers)->get()->keyBy('number');
 
             return array_map(fn ($r) => ['number' => $r['number'], 'result' => match (true) {

@@ -2,7 +2,7 @@
 
 namespace App\Matching;
 
-/** Satu invois yang masih ada baki. */
+/** An invoice that still has a balance. */
 final readonly class Bill
 {
     public function __construct(

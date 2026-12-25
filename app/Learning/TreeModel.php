@@ -4,10 +4,10 @@ namespace App\Learning;
 
 use App\Matching\Judge;
 
-/** Gradient boosting: banyak pokok keputusan kecil, setiap satu membetulkan silap yang sebelumnya. */
+/** Gradient boosting: many small decision trees, each one correcting the mistakes of those before it. */
 final readonly class TreeModel implements Judge
 {
-    /** @param list<array> $trees nod [nama, had, kiri, kanan] atau nilai float pada daun */
+    /** @param list<array> $trees nodes [name, limit, left, right], or a float value at a leaf */
     public function __construct(public array $trees, public float $bias) {}
 
     public function probability(array $facts): float
@@ -29,14 +29,14 @@ final readonly class TreeModel implements Judge
         $names = array_keys($rows[0]);
         $edges = $bins = [];
         foreach ($names as $name) {
-            // Setiap petunjuk dibahagi kepada paling banyak 32 bakul, supaya carian had jadi pantas.
+            // Each clue is split into at most 32 buckets, which keeps the search for limits fast.
             $values = array_column($rows, $name);
             sort($values);
             $cut = [];
             for ($i = 1, $n = count($values); $i < 32; $i++) {
                 $cut[(string) $values[intdiv($i * $n, 32)]] = $values[intdiv($i * $n, 32)];
             }
-            // Nilai jarang (contoh: rujukan penuh) tetap perlu had sendiri.
+            // Rare values (for example a full reference) still need a limit of their own.
             $unique = array_unique($values);
             $edges[$name] = array_values(count($unique) <= 32 ? $unique : $cut);
             foreach ($rows as $n => $row) {

@@ -22,16 +22,16 @@ class PadanBankTest extends TestCase
 
     public function test_guest_is_sent_to_login(): void
     {
-        foreach (['/', '/semakan', '/export', '/invois-terbuka?sen=1', '/sejarah'] as $path) {
-            $this->get($path)->assertRedirect('/masuk');
+        foreach (['/', '/review', '/export', '/open-invoices?sen=1', '/history'] as $path) {
+            $this->get($path)->assertRedirect('/login');
         }
-        $this->post('/padanan/1/sahkan')->assertRedirect('/masuk');
+        $this->post('/matches/1/confirm')->assertRedirect('/login');
     }
 
     public function test_login(): void
     {
-        $this->post('/masuk', ['email' => $this->user->email, 'password' => 'salah'])->assertSessionHasErrors('email');
-        $this->post('/masuk', ['email' => $this->user->email, 'password' => 'password'])->assertRedirect('/');
+        $this->post('/login', ['email' => $this->user->email, 'password' => 'wrong'])->assertSessionHasErrors('email');
+        $this->post('/login', ['email' => $this->user->email, 'password' => 'password'])->assertRedirect('/');
         $this->assertAuthenticatedAs($this->user);
     }
 
@@ -63,23 +63,23 @@ class PadanBankTest extends TestCase
 
     public function test_wrong_file_fails_with_a_reason(): void
     {
-        $import = $this->upload('bank', "apa,ini\n1,2\n");
+        $import = $this->upload('bank', "what,this\n1,2\n");
         $this->assertSame('failed', $import->status);
-        $this->assertStringContainsString('Lajur tak dijumpai', $import->failure);
+        $this->assertStringContainsString('Columns not found', $import->failure);
     }
 
     public function test_confirm_pays_invoice_learns_name_and_lifts_the_next_payment(): void
     {
         $this->invoices('INV-1001,Kedai Maju Enterprise,01/10/2026,500.00', 'INV-1002,Kedai Maju Enterprise,01/10/2026,730.00');
         $this->bank('05/10/2026,IBG SITI ROSNAH INV1001,500.00', '09/10/2026,IBG SITI ROSNAH,730.00');
-        // Bayaran kedua tiada petunjuk nama, jadi hanya model yang berani mencadang.
-        $this->assertSame([[false, 'hijau'], [true, 'kuning']], Pairing::orderBy('bank_transaction_id')->get()->map(fn ($p) => [$p->by_model, $p->band])->all());
+        // The second payment has no name clue, so only the model dares to suggest.
+        $this->assertSame([[false, 'certain'], [true, 'review']], Pairing::orderBy('bank_transaction_id')->get()->map(fn ($p) => [$p->by_model, $p->band])->all());
 
-        $this->post('/padanan/'.Pairing::where('by_model', false)->sole()->id.'/sahkan')->assertSessionHas('notice');
+        $this->post('/matches/'.Pairing::where('by_model', false)->sole()->id.'/confirm')->assertSessionHas('notice');
 
         $this->assertSame(0, Invoice::firstWhere('number', 'INV-1001')->balanceSen());
         $next = Pairing::where('status', 'suggested')->sole();
-        $this->assertSame([false, 'hijau'], [$next->by_model, $next->band]);
+        $this->assertSame([false, 'certain'], [$next->by_model, $next->band]);
         $this->assertStringContainsString('INV-1001', AuditLog::sole()->summary);
     }
 
@@ -88,8 +88,8 @@ class PadanBankTest extends TestCase
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG SITI INV1001,500.00');
         $id = Pairing::oldest('id')->first()->id;
-        $this->post("/padanan/{$id}/sahkan");
-        $this->post("/padanan/{$id}/batal")->assertSessionHas('notice');
+        $this->post("/matches/{$id}/confirm");
+        $this->post("/matches/{$id}/undo")->assertSessionHas('notice');
 
         $this->assertSame(0, Invoice::oldest('id')->first()->paid_sen);
         $this->assertSame(0, PayerAlias::count());
@@ -101,7 +101,7 @@ class PadanBankTest extends TestCase
     {
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG INV1001,500.00');
-        $this->post('/padanan/'.Pairing::oldest('id')->first()->id.'/tolak');
+        $this->post('/matches/'.Pairing::oldest('id')->first()->id.'/reject');
         $this->assertSame(0, Pairing::where('status', 'suggested')->count());
     }
 
@@ -111,7 +111,7 @@ class PadanBankTest extends TestCase
         $this->bank('05/10/2026,IBG X,200.00', '06/10/2026,IBG Y,300.00');
         $invoice = Invoice::oldest('id')->first();
         foreach (BankTransaction::orderBy('id')->get() as $n => $t) {
-            $this->post("/bayaran/{$t->id}/padan", ['invoices' => [$invoice->id]])->assertSessionHas('notice');
+            $this->post("/payments/{$t->id}/match", ['invoices' => [$invoice->id]])->assertSessionHas('notice');
             $this->assertSame([30000, 0][$n], $invoice->refresh()->balanceSen());
         }
     }
@@ -121,9 +121,9 @@ class PadanBankTest extends TestCase
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG INV1001,500.00');
         $stale = Pairing::oldest('id')->first();
-        $this->post("/padanan/{$stale->id}/sahkan");
+        $this->post("/matches/{$stale->id}/confirm");
 
-        $this->from('/')->post("/padanan/{$stale->id}/sahkan")->assertRedirect('/')->assertSessionHas('problem');
+        $this->from('/')->post("/matches/{$stale->id}/confirm")->assertRedirect('/')->assertSessionHas('problem');
         $this->assertSame(50000, Invoice::oldest('id')->first()->paid_sen);
     }
 
@@ -131,7 +131,7 @@ class PadanBankTest extends TestCase
     {
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG INV1001,500.00', '06/10/2026,LAIN,500.00');
-        $this->post('/padanan/'.Pairing::oldest('id')->first()->id.'/sahkan');
+        $this->post('/matches/'.Pairing::oldest('id')->first()->id.'/confirm');
         $other = BankTransaction::firstWhere('description', 'LAIN');
 
         $this->expectException(LedgerConflict::class);
@@ -147,8 +147,8 @@ class PadanBankTest extends TestCase
         $data = new DemoDataset(7);
         $this->upload('invoice', $data->invoicesCsv());
         $this->upload('bank', $data->bankCsv());
-        $yellow = Pairing::where('band', 'kuning')->pluck('bank_transaction_id');
-        $this->post('/padanan/sahkan-hijau')->assertSessionHas('notice');
+        $yellow = Pairing::where('band', 'review')->pluck('bank_transaction_id');
+        $this->post('/matches/confirm-all')->assertSessionHas('notice');
         $this->assertSame(0, Pairing::where('status', 'confirmed')->whereIn('bank_transaction_id', $yellow)->count());
         $this->assertGreaterThan(20, Pairing::where('status', 'confirmed')->count());
     }
@@ -158,10 +158,10 @@ class PadanBankTest extends TestCase
         $data = new DemoDataset(7);
         $this->upload('invoice', $data->invoicesCsv());
         $this->upload('bank', $data->bankCsv());
-        foreach (['/', '/?bulan=2026-09', '/?bulan=salah', '/?bulan[]=x', '/semakan', '/semakan?tab=hijau', '/semakan?tab=merah', '/semakan?tab=sah', '/semakan?tab[]=x', '/muat-naik', '/kamus-nama', '/sejarah'] as $path) {
+        foreach (['/', '/?month=2026-09', '/?month=wrong', '/?month[]=x', '/review', '/review?tab=certain', '/review?tab=unmatched', '/review?tab=confirmed', '/review?tab[]=x', '/upload', '/names', '/history'] as $path) {
             $this->get($path)->assertOk();
         }
-        $this->getJson('/invois-terbuka?sen=5000&q=%25')->assertOk()->assertJsonCount(0);
+        $this->getJson('/open-invoices?sen=5000&q=%25')->assertOk()->assertJsonCount(0);
         $this->get('/export')->assertOk();
     }
 
@@ -170,9 +170,9 @@ class PadanBankTest extends TestCase
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00', 'INV-1002,Bakeri Seri,01/10/2026,700.00');
         $this->bank('05/10/2026,IBG INV1001,500.00', '05/10/2026,IBG INV1002,700.00');
         [$first, $second] = Pairing::orderBy('bank_transaction_id')->pluck('id')->all();
-        $this->post("/padanan/{$first}/sahkan")->assertSessionHas('notice');
-        // Butiran kedua dah dibuka sebelum enjin berjalan semula.
-        $this->post("/padanan/{$second}/sahkan")->assertSessionHas('notice');
+        $this->post("/matches/{$first}/confirm")->assertSessionHas('notice');
+        // The second match was opened before the engine ran again.
+        $this->post("/matches/{$second}/confirm")->assertSessionHas('notice');
         $this->assertSame(2, Pairing::where('status', 'confirmed')->count());
     }
 
@@ -181,25 +181,25 @@ class PadanBankTest extends TestCase
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG INV1001,500.00');
         $txn = BankTransaction::oldest('id')->first();
-        $this->post("/bayaran/{$txn->id}/asingkan", ['sebab' => 'tak wujud'])->assertSessionHasErrors('sebab');
-        $this->post("/bayaran/{$txn->id}/asingkan", ['sebab' => 'pindahan', 'nota' => 'Dari akaun simpanan'])->assertSessionHas('notice');
+        $this->post("/payments/{$txn->id}/set-aside", ['reason' => 'unknown'])->assertSessionHasErrors('reason');
+        $this->post("/payments/{$txn->id}/set-aside", ['reason' => 'transfer', 'note' => 'From savings account'])->assertSessionHas('notice');
 
         $this->assertSame(0, Pairing::count());
-        $this->get('/semakan?tab=asing')->assertInertia(fn ($p) => $p->where('counts.asing.count', 1)->where('counts.merah.count', 0)->where('rows.data.0.aside.note', 'Dari akaun simpanan'));
-        $this->get('/')->assertInertia(fn ($p) => $p->where('aside.sen', 50000)->where('flow.merah.sen', 0));
-        $this->from('/')->post("/bayaran/{$txn->id}/padan", ['invoices' => [Invoice::oldest('id')->first()->id]])->assertSessionHas('problem');
-        $this->from('/')->post("/bayaran/{$txn->id}/asingkan", ['sebab' => 'lain'])->assertSessionHas('problem');
+        $this->get('/review?tab=aside')->assertInertia(fn ($p) => $p->where('counts.aside.count', 1)->where('counts.unmatched.count', 0)->where('rows.data.0.aside.note', 'From savings account'));
+        $this->get('/')->assertInertia(fn ($p) => $p->where('aside.sen', 50000)->where('flow.unmatched.sen', 0));
+        $this->from('/')->post("/payments/{$txn->id}/match", ['invoices' => [Invoice::oldest('id')->first()->id]])->assertSessionHas('problem');
+        $this->from('/')->post("/payments/{$txn->id}/set-aside", ['reason' => 'other'])->assertSessionHas('problem');
 
-        $this->post("/bayaran/{$txn->id}/kembalikan")->assertSessionHas('notice');
-        $this->assertSame('hijau', Pairing::sole()->band);
+        $this->post("/payments/{$txn->id}/restore")->assertSessionHas('notice');
+        $this->assertSame('certain', Pairing::sole()->band);
     }
 
     public function test_confirmed_payment_cannot_be_set_aside(): void
     {
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG INV1001,500.00');
-        $this->post('/padanan/'.Pairing::oldest('id')->first()->id.'/sahkan');
-        $this->from('/')->post('/bayaran/'.BankTransaction::oldest('id')->first()->id.'/asingkan', ['sebab' => 'lain'])->assertSessionHas('problem');
+        $this->post('/matches/'.Pairing::oldest('id')->first()->id.'/confirm');
+        $this->from('/')->post('/payments/'.BankTransaction::oldest('id')->first()->id.'/set-aside', ['reason' => 'other'])->assertSessionHas('problem');
         $this->assertNull(BankTransaction::oldest('id')->first()->set_aside_at);
     }
 
@@ -208,13 +208,13 @@ class PadanBankTest extends TestCase
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG INV1001,499.00');
         $id = Pairing::oldest('id')->first()->id;
-        $this->post("/padanan/{$id}/sahkan", ['tutup_baki' => true])->assertSessionHas('notice');
+        $this->post("/matches/{$id}/confirm", ['close_balance' => true])->assertSessionHas('notice');
 
         $invoice = Invoice::oldest('id')->first();
         $this->assertSame([49900, 100, 0], [$invoice->paid_sen, $invoice->written_off_sen, $invoice->balance_sen]);
         $this->get('/')->assertInertia(fn ($p) => $p->where('invoices.balance', 0)->where('invoices.open', 0)->where('collection.1.balance', 0));
 
-        $this->post("/padanan/{$id}/batal");
+        $this->post("/matches/{$id}/undo");
         $this->assertSame(50000, $invoice->refresh()->balance_sen);
         $this->assertSame(0, $invoice->written_off_sen);
     }
@@ -224,11 +224,11 @@ class PadanBankTest extends TestCase
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG INV1001,498.00');
         $id = Pairing::oldest('id')->first()->id;
-        $this->post("/padanan/{$id}/sahkan");
+        $this->post("/matches/{$id}/confirm");
         $this->assertSame(200, Invoice::oldest('id')->first()->balance_sen);
-        $this->post("/padanan/{$id}/tutup-baki")->assertSessionHas('notice');
+        $this->post("/matches/{$id}/close-balance")->assertSessionHas('notice');
         $this->assertSame(0, Invoice::oldest('id')->first()->balance_sen);
-        $this->from('/')->post("/padanan/{$id}/tutup-baki")->assertSessionHas('problem');
+        $this->from('/')->post("/matches/{$id}/close-balance")->assertSessionHas('problem');
         $this->assertSame(200, Invoice::oldest('id')->first()->written_off_sen);
     }
 
@@ -236,7 +236,7 @@ class PadanBankTest extends TestCase
     {
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG KEDAI MAJU INV1001,497.99');
-        $this->from('/')->post('/padanan/'.Pairing::oldest('id')->first()->id.'/sahkan', ['tutup_baki' => true])->assertSessionHas('problem');
+        $this->from('/')->post('/matches/'.Pairing::oldest('id')->first()->id.'/confirm', ['close_balance' => true])->assertSessionHas('problem');
         $this->assertSame(0, Invoice::oldest('id')->first()->paid_sen);
         $this->assertSame('suggested', Pairing::sole()->status);
     }
@@ -245,12 +245,12 @@ class PadanBankTest extends TestCase
     {
         $this->invoices('INV-1001,Kedai Maju,01/09/2026,500.00', 'INV-1002,Kedai Lama,01/10/2026,1300.00');
         $this->bank('05/09/2026,IBG INV1001,500.00', '05/10/2026,IBG INV1002,1300.00');
-        foreach (['q=lama' => 1, 'q=inv-1001' => 1, 'q=1%2C300' => 1, 'q=ibg' => 2, 'q=%25' => 0, 'bulan=2026-09' => 1, 'q[]=x' => 2, 'bulan=2026-99' => 2] as $query => $count) {
-            $this->get("/semakan?tab=hijau&{$query}")->assertInertia(fn ($p) => $p->where('counts.hijau.count', $count)->has('rows.data', $count));
+        foreach (['q=lama' => 1, 'q=inv-1001' => 1, 'q=1%2C300' => 1, 'q=ibg' => 2, 'q=%25' => 0, 'month=2026-09' => 1, 'q[]=x' => 2, 'month=2026-99' => 2] as $query => $count) {
+            $this->get("/review?tab=certain&{$query}")->assertInertia(fn ($p) => $p->where('counts.certain.count', $count)->has('rows.data', $count));
         }
-        $this->get('/semakan?tab=hijau&susun=jumlah')->assertInertia(fn ($p) => $p->where('rows.data.0.amount_sen', 130000));
+        $this->get('/review?tab=certain&sort=amount')->assertInertia(fn ($p) => $p->where('rows.data.0.amount_sen', 130000));
 
-        $this->post('/padanan/sahkan-hijau', ['q' => 'lama']);
+        $this->post('/matches/confirm-all', ['q' => 'lama']);
         $this->assertSame([50000, 0], Invoice::orderBy('id')->pluck('balance_sen')->all());
     }
 
@@ -263,25 +263,25 @@ class PadanBankTest extends TestCase
     {
         $this->invoices('INV-1001,Kedai Maju,01/09/2026,500.00', 'INV-1002,Kedai Lama,20/06/2026,80.00');
         $this->bank('05/09/2026,IBG INV1001,200.00', '20/09/2026,TIDAK DIKENALI,70.00', '02/10/2026,LAIN,30.00');
-        $this->post('/bayaran/'.BankTransaction::oldest('id')->first()->id.'/padan', ['invoices' => [Invoice::oldest('id')->first()->id]]);
+        $this->post('/payments/'.BankTransaction::oldest('id')->first()->id.'/match', ['invoices' => [Invoice::oldest('id')->first()->id]]);
 
         $this->get('/')->assertInertia(fn ($page) => $page
-            ->where('flow.sah', ['count' => 1, 'sen' => 20000])
-            ->where('flow.merah', ['count' => 2, 'sen' => 10000])
-            ->has('incoming.rows', 5)->where('incoming.rows.1.sah', 0)
+            ->where('flow.confirmed', ['count' => 1, 'sen' => 20000])
+            ->where('flow.unmatched', ['count' => 2, 'sen' => 10000])
+            ->has('incoming.rows', 5)->where('incoming.rows.1.confirmed', 0)
             ->where('collection.2', ['date' => '2026-09-05', 'billed' => 58000, 'paid' => 20000, 'balance' => 38000])
             ->where('aging.as_of', '2026-10-02')
             ->where('aging.buckets.1.sen', 30000)->where('aging.buckets.3.sen', 8000)
             ->where('debtors.0', ['customer' => 'Kedai Maju', 'sen' => 30000, 'count' => 1])
             ->where('invoices', ['billed' => 58000, 'paid' => 20000, 'balance' => 38000, 'open' => 2, 'days_to_pay' => 4]));
 
-        $this->get('/?bulan=2026-09')->assertInertia(fn ($page) => $page
-            ->where('flow.merah.sen', 7000)->where('invoices.billed', 50000));
+        $this->get('/?month=2026-09')->assertInertia(fn ($page) => $page
+            ->where('flow.unmatched.sen', 7000)->where('invoices.billed', 50000));
     }
 
     public function test_bank_text_cannot_become_an_excel_formula(): void
     {
-        $this->bank('05/10/2026,"=HYPERLINK(""http://jahat.test"")",500.00');
+        $this->bank('05/10/2026,"=HYPERLINK(""http://evil.test"")",500.00');
         $path = ReconciliationWorkbook::write();
         $zip = new ZipArchive;
         $zip->open($path);

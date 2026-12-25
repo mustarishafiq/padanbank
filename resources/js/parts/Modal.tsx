@@ -1,12 +1,12 @@
 import { useEffect, useId, useRef, type PointerEvent, type ReactNode } from 'react';
 import Icon from './Icon';
 
-type Props = { title: string; onClose: () => void; onBack?: () => void; children: ReactNode; footer?: ReactNode; /** Bertukar isi dalam panel yang dah terbuka: tak perlu meluncur masuk semula. */ still?: boolean };
+type Props = { title: string; onClose: () => void; onBack?: () => void; children: ReactNode; footer?: ReactNode; /** Swaps content inside an open panel: no need to slide in again. */ still?: boolean };
 
 /**
- * Satu komponen, tiga bentuk (diatur oleh CSS):
- * komputer = popup di tengah, tablet (termasuk melintang) = panel dari kanan, telefon = panel dari bawah yang boleh diseret turun.
- * <dialog> asli menguruskan fokus, Esc dan latar yang tak boleh disentuh.
+ * One component, three shapes (decided by CSS):
+ * computer = popup in the centre, tablet (landscape included) = panel from the right, phone = panel from the bottom that can be dragged down.
+ * The native <dialog> handles focus, Esc and the inert background.
  */
 export default function Modal({ title, onClose, onBack, children, footer, still }: Props) {
     const ref = useRef<HTMLDialogElement>(null);
@@ -58,9 +58,9 @@ export default function Modal({ title, onClose, onBack, children, footer, still 
         >
             <div className="modal-body">
                 <header onPointerDown={start} onPointerMove={move} onPointerUp={end} onPointerCancel={end}>
-                    {onBack && <button className="icon" aria-label="Kembali" onClick={onBack}><Icon name="back" /></button>}
+                    {onBack && <button className="icon" aria-label="Back" onClick={onBack}><Icon name="back" /></button>}
                     <h2 id={id}>{title}</h2>
-                    <button className="icon" aria-label="Tutup" onClick={leave}><Icon name="close" /></button>
+                    <button className="icon" aria-label="Close" onClick={leave}><Icon name="close" /></button>
                 </header>
                 <div className="modal-scroll">{children}</div>
                 {footer && <footer>{footer}</footer>}

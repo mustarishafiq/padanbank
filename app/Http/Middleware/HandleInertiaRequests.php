@@ -23,10 +23,10 @@ class HandleInertiaRequests extends Middleware
                 'can_approve' => $user->role->canApprove(), 'is_admin' => $user->role === Role::Admin,
             ] : null,
             'company' => fn () => $request->user() && Tenant::current() ? Company::current()->only('id', 'name') : null,
-            // Permohonan yang boleh diputuskan oleh pengguna ini.
+            // Requests this user is able to decide.
             'to_approve' => fn () => Tenant::current() && $request->user()?->role->canApprove()
                 ? Pairing::where('status', 'pending')->where('requested_by', '!=', $request->user()->id)->count() : 0,
-            // Id baru setiap kali, supaya mesej yang sama dua kali tetap dipaparkan dua kali.
+            // A new id every time, so the same message twice is still shown twice.
             'flash' => fn () => $request->session()->hasAny(['notice', 'problem']) ? [
                 'id' => Str::random(8), 'notice' => $request->session()->get('notice'), 'problem' => $request->session()->get('problem'),
             ] : null,

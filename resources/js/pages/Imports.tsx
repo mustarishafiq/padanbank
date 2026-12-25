@@ -1,4 +1,5 @@
 import { Head, useForm, usePoll } from '@inertiajs/react';
+import { plural } from '../money';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useRef, useState } from 'react';
 import Icon from '../parts/Icon';
@@ -15,15 +16,15 @@ export default function Imports({ imports }: { imports: Import[] }) {
 
     return (
         <>
-            <Head title="Muat naik" />
-            <div className="heading"><h1>Muat naik</h1></div>
-            <p className="lead">Mula dengan invois, kemudian penyata bank. Fail yang sama boleh dimuat naik semula, dan baris yang dah ada akan dilangkau.</p>
+            <Head title="Upload" />
+            <div className="heading"><h1>Upload</h1></div>
+            <p className="lead">Start with invoices, then the bank statement. You can upload the same file again, and rows already here are skipped.</p>
             <div className="uploads">
-                <Upload kind="invoice" title="Senarai invois" columns="No Invois, Pelanggan, Tarikh, Jumlah" />
-                <Upload kind="bank" title="Penyata bank" columns="Tarikh, Keterangan, Kredit" />
+                <Upload kind="invoice" title="Invoice list" columns="Invoice No, Customer, Date, Amount" />
+                <Upload kind="bank" title="Bank statement" columns="Date, Description, Credit" />
             </div>
 
-            {imports.length > 0 && <h2 className="sub">Fail terkini</h2>}
+            {imports.length > 0 && <h2 className="sub">Recent files</h2>}
             <ul className="imports">
                 <AnimatePresence initial={false}>
                     {imports.map((i) => (
@@ -32,19 +33,19 @@ export default function Imports({ imports }: { imports: Import[] }) {
                                 <span className={`badge ${i.status}`}><Icon name={i.status === 'done' ? 'check' : i.status === 'failed' ? 'close' : 'file'} size={20} /></span>
                                 <div>
                                     <b>{i.filename}</b>
-                                    <small>{i.kind === 'bank' ? 'Penyata bank' : 'Invois'}, {i.by}, {i.at}</small>
-                                    {i.status === 'done' && <p>{i.added} baris baru{i.duplicates > 0 && `, ${i.duplicates} dah ada`}{i.skipped > 0 && `, ${i.skipped} duit keluar dilangkau`}</p>}
+                                    <small>{i.kind === 'bank' ? 'Bank statement' : 'Invoices'}, {i.by}, {i.at}</small>
+                                    {i.status === 'done' && <p>{plural(i.added, 'new row')}{i.duplicates > 0 && `, ${i.duplicates} already here`}{i.skipped > 0 && `, ${i.skipped} money out skipped`}</p>}
                                     {i.status === 'failed' && <p className="problem">{i.failure}</p>}
                                     {!['done', 'failed'].includes(i.status) && (
                                         <div className="progress" role="progressbar" aria-valuenow={i.progress} aria-valuemin={0} aria-valuemax={100} aria-label={i.filename}>
-                                            <span>{{ queued: 'Menunggu giliran', reading: 'Membaca fail', matching: 'Mencari padanan' }[i.status]}</span>
+                                            <span>{{ queued: 'Waiting in line', reading: 'Reading the file', matching: 'Finding matches' }[i.status]}</span>
                                             <div className="meter"><i style={{ width: `${Math.max(4, i.progress)}%` }} /></div>
                                         </div>
                                     )}
                                     {i.errors.length > 0 && (
                                         <details>
-                                            <summary>{i.errors.length} baris tak dimasukkan</summary>
-                                            <ul>{i.errors.map((e, n) => <li key={n}>{e.row && `Baris ${e.row}: `}{e.message}</li>)}</ul>
+                                            <summary>{plural(i.errors.length, 'row')} not added</summary>
+                                            <ul>{i.errors.map((e, n) => <li key={n}>{e.row && `Row ${e.row}: `}{e.message}</li>)}</ul>
                                         </details>
                                     )}
                                 </div>
@@ -71,18 +72,18 @@ function Upload({ kind, title, columns }: { kind: 'bank' | 'invoice'; title: str
             onDrop={(e) => { e.preventDefault(); setOver(false); choose(e.dataTransfer.files[0]); }}
             onSubmit={(e) => {
                 e.preventDefault();
-                form.post('/muat-naik', { preserveScroll: true, onSuccess: () => { form.setData('file', null); if (input.current) input.current.value = ''; } });
+                form.post('/upload', { preserveScroll: true, onSuccess: () => { form.setData('file', null); if (input.current) input.current.value = ''; } });
             }}
         >
             <span className="badge"><Icon name={kind === 'bank' ? 'upload' : 'file'} /></span>
             <h2>{title}</h2>
             <p>{columns}</p>
             <label className="button pick">
-                <span>{form.data.file?.name ?? 'Pilih fail CSV'}</span>
+                <span>{form.data.file?.name ?? 'Choose a CSV file'}</span>
                 <input ref={input} type="file" accept=".csv,text/csv" onChange={(e) => choose(e.target.files?.[0])} />
             </label>
             {form.errors.file && <p className="problem" role="alert">{form.errors.file}</p>}
-            <button className="primary" disabled={!form.data.file || form.processing}>Muat naik</button>
+            <button className="primary" disabled={!form.data.file || form.processing}>Upload</button>
         </form>
     );
 }

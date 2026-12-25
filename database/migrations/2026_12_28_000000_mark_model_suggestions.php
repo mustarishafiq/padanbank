@@ -10,7 +10,7 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('pairings', fn (Blueprint $t) => $t->boolean('by_model')->default(false));
-        // Model hanya boleh mencadang. "Pasti" kekal milik peraturan, walaupun kod tersilap.
+        // The model may only suggest. "Certain" belongs to the rules, even if the code is wrong.
         DB::statement("ALTER TABLE pairings ADD CONSTRAINT pairings_model_only_suggests CHECK (NOT by_model OR band IS DISTINCT FROM 'hijau')");
     }
 

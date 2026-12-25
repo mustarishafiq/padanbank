@@ -4,15 +4,15 @@ import type { Row } from '../types';
 import Modal from './Modal';
 
 export default function SendBack({ row, onClose, onBack }: { row: Row; onClose: () => void; onBack: () => void }) {
-    const form = useForm({ nota: '' });
-    const send = () => form.post(`/padanan/${row.pairing!.id}/pulangkan`, { preserveScroll: true, onSuccess: onClose });
+    const form = useForm({ note: '' });
+    const send = () => form.post(`/matches/${row.pairing!.id}/send-back`, { preserveScroll: true, onSuccess: onClose });
 
     return (
-        <Modal still title="Pulangkan permohonan" onClose={onClose} onBack={onBack} footer={<button className="danger" disabled={form.processing || !form.data.nota.trim()} onClick={send}>Pulangkan kepada {row.pairing!.request!.by}</button>}>
+        <Modal still title="Send request back" onClose={onClose} onBack={onBack} footer={<button className="danger" disabled={form.processing || !form.data.note.trim()} onClick={send}>Send back to {row.pairing!.request!.by}</button>}>
             <div className="paying"><strong>{rm(row.amount_sen)}</strong><p>{row.description}</p></div>
-            <label className="field">Kenapa dipulangkan?<textarea rows={3} maxLength={200} value={form.data.nota} onChange={(e) => form.setData('nota', e.target.value)} /></label>
-            {form.errors.nota && <p className="problem" role="alert">{form.errors.nota}</p>}
-            <p className="hint">Pemohon akan nampak sebab ini. Padanan yang sama tak akan dicadangkan lagi, tapi masih boleh dipilih sendiri.</p>
+            <label className="field">Why are you sending it back?<textarea rows={3} maxLength={200} value={form.data.note} onChange={(e) => form.setData('note', e.target.value)} /></label>
+            {form.errors.note && <p className="problem" role="alert">{form.errors.note}</p>}
+            <p className="hint">The requester will see this reason. The same match will not be suggested again, but can still be chosen by hand.</p>
         </Modal>
     );
 }

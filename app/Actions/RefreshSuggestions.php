@@ -12,8 +12,8 @@ use App\Models\PayerAlias;
 use App\Support\Tenant;
 use Illuminate\Support\Facades\DB;
 
-/** Jalankan enjin pada semua yang belum diputuskan, dan kemas kini cadangan. Cadangan yang sama kekal dengan id
- * yang sama, supaya butiran yang sedang dibuka pengguna tak jadi lapuk setiap kali orang lain mengesahkan sesuatu. */
+/** Runs the engine on everything undecided and updates the suggestions. A suggestion that has not changed keeps
+ * its id, so details someone has open do not go stale each time another person confirms something. */
 final class RefreshSuggestions
 {
     public function __construct(private readonly MatchingEngine $engine) {}
@@ -33,8 +33,8 @@ final class RefreshSuggestions
             fn (int $n) => $progress && $progress($n / $total));
 
         DB::transaction(function () use ($proposals) {
-            // Enjin berjalan tanpa kunci. Sebelum menulis, tahan keputusan baru sekejap dan
-            // buang cadangan yang dah lapuk sementara enjin berjalan.
+            // The engine runs without locks. Before writing, hold back new decisions for a moment and
+            // drop suggestions that went stale while the engine was running.
             DB::select('SELECT pg_advisory_xact_lock(?, ?)', [Ledger::LOCK, Tenant::id()]);
 
             $waiting = BankTransaction::undecided()->pluck('id')->flip();

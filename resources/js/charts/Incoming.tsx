@@ -19,20 +19,20 @@ export default function Incoming({ data }: { data: IncomingData }) {
     const y = (sen: number) => H - BOTTOM - (sen / steps[steps.length - 1]) * (H - TOP - BOTTOM);
     const band = (width - LEFT) / Math.max(1, data.rows.length);
     const bar = Math.min(24, band * 0.62);
-    const every = Math.ceil(52 / Math.max(1, band)); // label tarikh tak bertindih
+    const every = Math.ceil(52 / Math.max(1, band)); // date labels must not overlap
     const focus = at === null ? null : data.rows[at];
 
     return (
         <ChartCard
             className="wide"
-            title="Duit masuk"
-            note={data.unit === 'week' ? 'Setiap minggu, ikut status semasa' : 'Setiap bulan, ikut status semasa'}
-            head={[data.unit === 'week' ? 'Minggu bermula' : 'Bulan', ...statuses.map((s) => s.label), 'Jumlah']}
+            title="Money in"
+            note={data.unit === 'week' ? 'By week and current status' : 'By month and current status'}
+            head={[data.unit === 'week' ? 'Week starting' : 'Month', ...statuses.map((s) => s.label), 'Total']}
             rows={data.rows.map((r) => [name(r.start), ...statuses.map((s) => rm(r[s.key])), rm(total(r))])}
             legend={<ul className="legend">{statuses.map((s) => <li key={s.key} className={s.key}><i className="dot" />{s.label}</li>)}</ul>}
         >
             <div ref={ref} className="plot" onPointerLeave={() => setAt(null)}>
-                <svg width={width} height={H} role="group" aria-label="Carta duit masuk">
+                <svg width={width} height={H} role="group" aria-label="Money in chart">
                     {steps.map((s) => (
                         <g key={s}>
                             <line className="grid" x1={LEFT} x2={width} y1={y(s)} y2={y(s)} />
@@ -49,7 +49,7 @@ export default function Incoming({ data }: { data: IncomingData }) {
                                 <rect x={x - band / 2} y={0} width={band} height={H} fill="transparent" />
                                 <g className="grow" style={{ transformOrigin: `0 ${y(0)}px`, transitionDelay: `${i * 45}ms` }}>
                                     {parts.map((s, n) => {
-                                        const bottom = y(base) - (n ? 2 : 0); // jarak 2px antara warna
+                                        const bottom = y(base) - (n ? 2 : 0); // 2px gap between colours
                                         base += r[s.key];
                                         const top = Math.min(y(base), bottom - 1);
                                         const round = n === parts.length - 1 ? Math.min(4, bottom - top) : 0;
@@ -63,7 +63,7 @@ export default function Incoming({ data }: { data: IncomingData }) {
                 </svg>
                 {focus && at !== null && (
                     <Tip x={LEFT + band * (at + 0.5)} width={width}>
-                        <span>{data.unit === 'week' ? `Minggu ${name(focus.start)}` : name(focus.start)}</span>
+                        <span>{data.unit === 'week' ? `Week of ${name(focus.start)}` : name(focus.start)}</span>
                         <strong>{rm(total(focus))}</strong>
                         {statuses.filter((s) => focus[s.key] > 0).map((s) => <div key={s.key} className={s.key}><i className="key" /><b>{rm(focus[s.key])}</b> {s.label}</div>)}
                     </Tip>

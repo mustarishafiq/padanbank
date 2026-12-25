@@ -11,112 +11,113 @@ use App\Support\PaymentFilter;
 use App\Support\SetAsideReason;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
 class LedgerController extends Controller
 {
-    private const WAITING = 'Dihantar untuk kelulusan. Seorang lagi perlu meluluskan bayaran sebesar ini.';
+    private const WAITING = 'Sent for approval. A second person must approve a payment this large.';
 
     public function __construct(private readonly Ledger $ledger) {}
 
     public function confirm(Request $request, int $id): RedirectResponse
     {
-        if (! $this->ledger->confirm($this->pairing($id), $request->user(), $request->boolean('tutup_baki'))) {
+        if (! $this->ledger->confirm($this->pairing($id), $request->user(), $request->boolean('close_balance'))) {
             return $this->done(self::WAITING);
         }
 
-        return $this->done($request->boolean('tutup_baki') ? 'Padanan disahkan dan baki kecil ditutup.' : 'Padanan disahkan. Nama pembayar akan diingati.');
+        return $this->done($request->boolean('close_balance') ? 'Match confirmed and the small balance closed.' : 'Match confirmed. The payer name will be remembered.');
     }
 
     public function confirmAll(Request $request): RedirectResponse
     {
         [$done, $waiting, $failed] = $this->ledger->confirmAllCertain($request->user(), PaymentFilter::from($request));
 
-        return $this->done("{$done} padanan disahkan.".($waiting ? " {$waiting} menunggu kelulusan." : '').($failed ? " {$failed} dilangkau sebab dah berubah." : ''));
+        return $this->done("{$done} ".Str::plural('match', $done).' confirmed.'.($waiting ? " {$waiting} waiting for approval." : '').($failed ? " {$failed} skipped because something changed." : ''));
     }
 
     public function reject(Request $request, int $id): RedirectResponse
     {
         $this->ledger->reject($this->pairing($id), $request->user());
 
-        return $this->done('Padanan ditolak. Ia tak akan dicadangkan lagi untuk bayaran ini.');
+        return $this->done('Match rejected. It will not be suggested for this payment again.');
     }
 
     public function undo(Request $request, int $id): RedirectResponse
     {
         $this->ledger->undo($this->pairing($id), $request->user());
 
-        return $this->done('Pengesahan dibatalkan. Baki invois dikembalikan.');
+        return $this->done('Confirmation undone. The invoice balance is back.');
     }
 
     public function pair(Request $request, BankTransaction $transaction): RedirectResponse
     {
         $data = $request->validate(
             ['invoices' => 'required|array|min:1|max:20', 'invoices.*' => 'integer|distinct|exists:invoices,id'],
-            ['invoices.*' => 'Pilih sekurang-kurangnya satu invois.'],
+            ['invoices.*' => 'Choose at least one invoice.'],
         );
-        if (! $this->ledger->pairManually($transaction, array_map(intval(...), $data['invoices']), $request->user(), $request->boolean('tutup_baki'))) {
+        if (! $this->ledger->pairManually($transaction, array_map(intval(...), $data['invoices']), $request->user(), $request->boolean('close_balance'))) {
             return $this->done(self::WAITING);
         }
 
-        return $this->done('Bayaran dipadankan. Nama pembayar akan diingati.');
+        return $this->done('Payment matched. The payer name will be remembered.');
     }
 
     public function approve(Request $request, int $id): RedirectResponse
     {
         $this->ledger->approve($this->pairing($id), $request->user());
 
-        return $this->done('Bayaran diluluskan. Nama pembayar akan diingati.');
+        return $this->done('Payment approved. The payer name will be remembered.');
     }
 
     public function sendBack(Request $request, int $id): RedirectResponse
     {
-        $data = $request->validate(['nota' => 'required|string|max:200'], ['nota.*' => 'Tulis sebab, tak lebih 200 aksara.']);
-        $this->ledger->sendBack($this->pairing($id), $data['nota'], $request->user());
+        $data = $request->validate(['note' => 'required|string|max:200'], ['note.*' => 'Write a reason of up to 200 characters.']);
+        $this->ledger->sendBack($this->pairing($id), $data['note'], $request->user());
 
-        return $this->done('Permohonan dipulangkan. Pemohon akan nampak sebabnya.');
+        return $this->done('Request sent back. The requester will see your reason.');
     }
 
     public function withdraw(Request $request, int $id): RedirectResponse
     {
         $this->ledger->withdraw($this->pairing($id), $request->user());
 
-        return $this->done('Permohonan ditarik balik.');
+        return $this->done('Request withdrawn.');
     }
 
     public function closeBalance(Request $request, int $id): RedirectResponse
     {
         $this->ledger->closeBalance($this->pairing($id), $request->user());
 
-        return $this->done('Baki kecil ditutup. Invois dah selesai.');
+        return $this->done('Small balance closed. The invoice is settled.');
     }
 
     public function setAside(Request $request, BankTransaction $transaction): RedirectResponse
     {
         $data = $request->validate(
-            ['sebab' => ['required', Rule::enum(SetAsideReason::class)], 'nota' => 'nullable|string|max:200'],
-            ['sebab.*' => 'Pilih satu sebab.', 'nota.*' => 'Nota melebihi 200 aksara.'],
+            ['reason' => ['required', Rule::enum(SetAsideReason::class)], 'note' => 'nullable|string|max:200'],
+            ['reason.*' => 'Choose a reason.', 'note.*' => 'The note is over 200 characters.'],
         );
-        $this->ledger->setAside($transaction, SetAsideReason::from($data['sebab']), $data['nota'] ?? null, $request->user());
+        $this->ledger->setAside($transaction, SetAsideReason::from($data['reason']), $data['note'] ?? null, $request->user());
 
-        return $this->done('Bayaran diasingkan. Ia tak akan dipadankan dengan invois.');
+        return $this->done('Payment set aside. It will not be matched to an invoice.');
     }
 
     public function restore(Request $request, BankTransaction $transaction): RedirectResponse
     {
         $this->ledger->restore($transaction, $request->user());
 
-        return $this->done('Bayaran dikembalikan ke semakan.');
+        return $this->done('Payment returned to review.');
     }
 
     private function pairing(int $id): Pairing
     {
-        return Pairing::find($id) ?? throw new LedgerConflict('Padanan ini dah berubah atau dah diputuskan orang lain. Senarai telah dikemas kini.');
+        return Pairing::find($id) ?? throw new LedgerConflict('This match has changed or someone else already decided it. The list is now up to date.');
     }
 
     private function done(string $notice): RedirectResponse
     {
-        // Setiap keputusan mengubah apa yang enjin tahu.
+        // Every decision changes what the engine knows.
         RefreshSuggestionsJob::dispatch();
 
         return back()->with('notice', $notice);

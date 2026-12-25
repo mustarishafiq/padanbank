@@ -19,7 +19,7 @@ use Inertia\Inertia;
 use Inertia\Response;
 use InvalidArgumentException;
 
-/** Kunci API dan webhook syarikat semasa. Admin sahaja. */
+/** API keys and the webhook of the current company. Admins only. */
 class IntegrationController extends Controller
 {
     public function index(Request $request): Response
@@ -38,21 +38,21 @@ class IntegrationController extends Controller
             'deliveries' => fn () => WebhookDelivery::latest('id')->limit(40)->get()->map(fn (WebhookDelivery $d) => [
                 ...$d->only('id', 'type', 'status', 'attempts', 'error'), 'number' => $d->payload['invoice']['number'] ?? null, 'at' => $d->created_at->format('d/m/Y H:i'),
             ]),
-            // Ditunjukkan sekali sahaja. Disulitkan sebab sesi disimpan dalam database.
+            // Shown only once. Encrypted, because sessions are stored in the database.
             'fresh' => $fresh ? decrypt($fresh) : null,
         ]);
     }
 
     public function createToken(Request $request): RedirectResponse
     {
-        $data = $request->validate(['name' => 'required|string|max:60'], ['name.*' => 'Masukkan nama sistem, tak lebih 60 aksara.']);
+        $data = $request->validate(['name' => 'required|string|max:60'], ['name.*' => 'Enter a system name of up to 60 characters.']);
         $plain = 'pb_'.Str::random(40);
         DB::transaction(function () use ($request, $data, $plain) {
             ApiToken::create([
                 'company_id' => Tenant::id(), 'created_by' => $request->user()->id, 'name' => $data['name'],
                 'hash' => ApiToken::hash($plain), 'hint' => substr($plain, -4),
             ]);
-            $this->log($request, "Cipta kunci API \"{$data['name']}\"");
+            $this->log($request, "Created API key \"{$data['name']}\"");
         });
 
         return back()->with('fresh', encrypt(['kind' => 'token', 'value' => $plain]));
@@ -63,26 +63,26 @@ class IntegrationController extends Controller
         $token = ApiToken::where('company_id', Tenant::id())->findOrFail($id);
         DB::transaction(function () use ($request, $token) {
             if (ApiToken::whereKey($token->id)->whereNull('revoked_at')->update(['revoked_at' => now()])) {
-                $this->log($request, "Batalkan kunci API \"{$token->name}\"");
+                $this->log($request, "Revoked API key \"{$token->name}\"");
             }
         });
 
-        return back()->with('notice', "Kunci \"{$token->name}\" dibatalkan. Sistem yang menggunakannya terus terputus.");
+        return back()->with('notice', "Key \"{$token->name}\" was revoked. The system using it is cut off at once.");
     }
 
     public function saveWebhook(Request $request): RedirectResponse
     {
-        $data = $request->validate(['url' => 'required|string|max:500'], ['url.*' => 'Masukkan alamat, tak lebih 500 aksara.']);
+        $data = $request->validate(['url' => 'required|string|max:500'], ['url.*' => 'Enter an address of up to 500 characters.']);
         try {
             WebhookTarget::resolve($data['url']);
         } catch (InvalidArgumentException $e) {
             throw ValidationException::withMessages(['url' => $e->getMessage()]);
         }
-        // Rahsia baru untuk setiap alamat: pemilik alamat lama tak patut boleh menandatangani untuk yang baru.
+        // A new secret for each address: the owner of the old address should not be able to sign for the new one.
         $secret = 'whsec_'.Str::random(40);
         DB::transaction(function () use ($request, $data, $secret) {
             Webhook::updateOrCreate([], ['url' => $data['url'], 'secret' => $secret, 'active' => true]);
-            $this->log($request, 'Tetapkan webhook ke '.parse_url($data['url'], PHP_URL_HOST));
+            $this->log($request, 'Set the webhook to '.parse_url($data['url'], PHP_URL_HOST));
         });
 
         return back()->with('fresh', encrypt(['kind' => 'webhook', 'value' => $secret]));
@@ -92,11 +92,11 @@ class IntegrationController extends Controller
     {
         DB::transaction(function () use ($request) {
             if (Webhook::where('active', true)->update(['active' => false])) {
-                $this->log($request, 'Matikan webhook');
+                $this->log($request, 'Turned off the webhook');
             }
         });
 
-        return back()->with('notice', 'Webhook dimatikan. Tiada lagi yang dihantar.');
+        return back()->with('notice', 'Webhook turned off. Nothing more will be sent.');
     }
 
     public function testWebhook(Announce $announce): RedirectResponse
@@ -104,18 +104,18 @@ class IntegrationController extends Controller
         abort_unless(Webhook::where('active', true)->exists(), 404);
         $announce->test();
 
-        return back()->with('notice', 'Mesej ujian dihantar. Lihat hasilnya dalam senarai.');
+        return back()->with('notice', 'Test message sent. See the result in the list.');
     }
 
     public function retry(Announce $announce, int $id): RedirectResponse
     {
         $announce->retry(WebhookDelivery::findOrFail($id));
 
-        return back()->with('notice', 'Dicuba semula sekarang.');
+        return back()->with('notice', 'Trying again now.');
     }
 
     private function log(Request $request, string $summary): void
     {
-        AuditLog::create(['user_id' => $request->user()->id, 'action' => 'sambungan', 'summary' => $summary]);
+        AuditLog::create(['user_id' => $request->user()->id, 'action' => 'integrations', 'summary' => $summary]);
     }
 }

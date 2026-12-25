@@ -1,6 +1,6 @@
 # PadanBank API
 
-Send invoices in, ask for their status, and get told when one is paid. An admin creates the API key and the webhook on the **Sambungan** page.
+Send invoices in, ask for their status, and get told when one is paid. An admin creates the API key and the webhook on the **Integrations** page.
 
 - Base address: `/api/v1`
 - Every request needs `Authorization: Bearer pb_...`. The key decides the company. A request cannot choose another one.

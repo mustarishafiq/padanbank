@@ -20,7 +20,7 @@ use InvalidArgumentException;
 
 class TeamController extends Controller
 {
-    private const PASSWORD_MESSAGES = ['password.*' => 'Kata laluan mesti sekurang-kurangnya 10 aksara.', 'password.confirmed' => 'Dua kata laluan itu tak sama.'];
+    private const PASSWORD_MESSAGES = ['password.*' => 'The password needs at least 10 characters.', 'password.confirmed' => 'The two passwords are not the same.'];
 
     public function __construct(private readonly Team $team) {}
 
@@ -42,26 +42,26 @@ class TeamController extends Controller
             'name' => 'required|string|max:60', 'email' => 'required|email|max:200',
             'role' => ['required', Rule::enum(Role::class)], 'password' => ['required', 'string', 'max:72', Password::min(10)],
         ], [
-            'name.*' => 'Masukkan nama, tak lebih 60 aksara.', 'email.*' => 'Masukkan alamat email yang sah.',
-            'role.*' => 'Pilih satu peranan.', ...self::PASSWORD_MESSAGES,
+            'name.*' => 'Enter a name of up to 60 characters.', 'email.*' => 'Enter a valid email address.',
+            'role.*' => 'Choose a role.', ...self::PASSWORD_MESSAGES,
         ]);
         if ($this->members()->where('email', $data['email'])->exists()) {
-            throw ValidationException::withMessages(['email' => 'Orang ini dah ada dalam syarikat ini.']);
+            throw ValidationException::withMessages(['email' => 'This person is already in this company.']);
         }
         $user = $this->team->add($data['name'], $data['email'], Role::from($data['role']), $data['password'], $request->user());
 
         return back()->with('notice', $user->wasRecentlyCreated
-            ? "{$user->name} ditambah. Kata laluan sementara perlu ditukar semasa log masuk pertama."
-            : "{$user->name} dah ada akaun, jadi kata laluan sedia ada kekal. Syarikat ini kini ada dalam senarainya.");
+            ? "{$user->name} was added. They must change the temporary password when they first sign in."
+            : "{$user->name} already has an account, so their password stays the same. This company is now in their list.");
     }
 
     public function update(Request $request, int $user): RedirectResponse
     {
         $user = $this->members()->findOrFail($user);
-        $data = $request->validate(['role' => ['required', Rule::enum(Role::class)], 'active' => 'required|boolean'], ['role.*' => 'Pilih satu peranan.']);
+        $data = $request->validate(['role' => ['required', Rule::enum(Role::class)], 'active' => 'required|boolean'], ['role.*' => 'Choose a role.']);
         $this->team->change($user, Role::from($data['role']), $request->boolean('active'), $request->user());
 
-        return back()->with('notice', "Akaun {$user->name} dikemas kini.");
+        return back()->with('notice', "{$user->name}'s account was updated.");
     }
 
     public function resetPassword(Request $request, int $user): RedirectResponse
@@ -70,26 +70,26 @@ class TeamController extends Controller
         $data = $request->validate(['password' => ['required', 'string', 'max:72', Password::min(10)]], self::PASSWORD_MESSAGES);
         $this->team->resetPassword($user, $data['password'], $request->user());
 
-        return back()->with('notice', "Kata laluan {$user->name} diset semula.");
+        return back()->with('notice', "{$user->name}'s password was reset.");
     }
 
     public function limit(Request $request): RedirectResponse
     {
-        $data = $request->validate(['limit' => 'required|string|max:20'], ['limit.*' => 'Masukkan jumlah, contohnya 5,000.00.']);
+        $data = $request->validate(['limit' => 'required|string|max:20'], ['limit.*' => 'Enter an amount, for example 5,000.00.']);
         try {
             $sen = Money::parse($data['limit']);
         } catch (InvalidArgumentException) {
             $sen = 0;
         }
         if ($sen < 1) {
-            throw ValidationException::withMessages(['limit' => 'Masukkan jumlah melebihi sifar, contohnya 5,000.00.']);
+            throw ValidationException::withMessages(['limit' => 'Enter an amount above zero, for example 5,000.00.']);
         }
         $this->team->setLimit($sen, $request->user());
 
-        return back()->with('notice', 'Bayaran '.Money::format($sen).' ke atas kini perlu dua orang.');
+        return back()->with('notice', 'Payments of '.Money::format($sen).' or more now need two people.');
     }
 
-    /** Hanya orang dalam syarikat semasa. Id orang lain dijawab 404. */
+    /** Only people in the current company. Anyone else's id answers 404. */
     private function members(): Builder
     {
         return User::whereHas('memberships', fn ($m) => $m->where('company_id', Tenant::id()));
@@ -104,11 +104,11 @@ class TeamController extends Controller
     {
         $data = $request->validate(
             ['current' => 'required|current_password', 'password' => ['required', 'string', 'max:72', 'confirmed', 'different:current', Password::min(10)]],
-            ['current.*' => 'Kata laluan semasa tak betul.', 'password.different' => 'Pilih kata laluan yang lain daripada yang sekarang.', ...self::PASSWORD_MESSAGES],
+            ['current.*' => 'Your current password is not right.', 'password.different' => 'Choose a password that differs from the current one.', ...self::PASSWORD_MESSAGES],
         );
         $request->user()->update(['password' => $data['password'], 'must_change_password' => false]);
         $request->session()->regenerate();
 
-        return redirect('/')->with('notice', 'Kata laluan ditukar.');
+        return redirect('/')->with('notice', 'Password changed.');
     }
 }

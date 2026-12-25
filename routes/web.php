@@ -13,57 +13,57 @@ use App\Http\Middleware\UseCompany;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware('guest')->group(function () {
-    Route::get('/masuk', [SessionController::class, 'create'])->name('login');
-    Route::post('/masuk', [SessionController::class, 'store'])->middleware('throttle:10,1');
+    Route::get('/login', [SessionController::class, 'create'])->name('login');
+    Route::post('/login', [SessionController::class, 'store'])->middleware('throttle:10,1');
 });
 
 Route::middleware(['auth', UseCompany::class])->group(function () {
-    Route::post('/keluar', [SessionController::class, 'destroy']);
+    Route::post('/logout', [SessionController::class, 'destroy']);
 
     Route::get('/', DashboardController::class);
-    Route::get('/semakan', [ReviewController::class, 'index']);
-    Route::get('/invois-terbuka', [ReviewController::class, 'openInvoices']);
-    Route::get('/kelulusan', [ReviewController::class, 'approvals']);
-    Route::get('/ketepatan', AccuracyController::class);
-    Route::get('/kamus-nama', [ReviewController::class, 'aliases']);
-    Route::get('/sejarah', [ReviewController::class, 'history']);
+    Route::get('/review', [ReviewController::class, 'index']);
+    Route::get('/open-invoices', [ReviewController::class, 'openInvoices']);
+    Route::get('/approvals', [ReviewController::class, 'approvals']);
+    Route::get('/accuracy', AccuracyController::class);
+    Route::get('/names', [ReviewController::class, 'aliases']);
+    Route::get('/history', [ReviewController::class, 'history']);
     Route::get('/export', [ReviewController::class, 'export']);
 
-    Route::get('/muat-naik', [ImportController::class, 'index']);
-    Route::post('/muat-naik', [ImportController::class, 'store'])->middleware('throttle:20,1');
+    Route::get('/upload', [ImportController::class, 'index']);
+    Route::post('/upload', [ImportController::class, 'store'])->middleware('throttle:20,1');
 
-    Route::post('/padanan/sahkan-hijau', [LedgerController::class, 'confirmAll']);
-    // Dua orang mungkin bertindak pada baris sama; id yang dah tiada dilayan sebagai konflik, bukan 404.
-    Route::post('/padanan/{id}/sahkan', [LedgerController::class, 'confirm'])->whereNumber('id');
-    Route::post('/padanan/{id}/tolak', [LedgerController::class, 'reject'])->whereNumber('id');
-    Route::post('/padanan/{id}/batal', [LedgerController::class, 'undo'])->whereNumber('id');
-    Route::post('/padanan/{id}/tutup-baki', [LedgerController::class, 'closeBalance'])->whereNumber('id');
-    Route::post('/padanan/{id}/lulus', [LedgerController::class, 'approve'])->whereNumber('id');
-    Route::post('/padanan/{id}/pulangkan', [LedgerController::class, 'sendBack'])->whereNumber('id');
-    Route::post('/padanan/{id}/tarik-balik', [LedgerController::class, 'withdraw'])->whereNumber('id');
-    Route::post('/bayaran/{transaction}/asingkan', [LedgerController::class, 'setAside'])->whereNumber('transaction');
-    Route::post('/bayaran/{transaction}/kembalikan', [LedgerController::class, 'restore'])->whereNumber('transaction');
-    Route::post('/bayaran/{transaction}/padan', [LedgerController::class, 'pair'])->whereNumber('transaction');
+    Route::post('/matches/confirm-all', [LedgerController::class, 'confirmAll']);
+    // Two people may act on the same row; an id that is gone is treated as a conflict, not a 404.
+    Route::post('/matches/{id}/confirm', [LedgerController::class, 'confirm'])->whereNumber('id');
+    Route::post('/matches/{id}/reject', [LedgerController::class, 'reject'])->whereNumber('id');
+    Route::post('/matches/{id}/undo', [LedgerController::class, 'undo'])->whereNumber('id');
+    Route::post('/matches/{id}/close-balance', [LedgerController::class, 'closeBalance'])->whereNumber('id');
+    Route::post('/matches/{id}/approve', [LedgerController::class, 'approve'])->whereNumber('id');
+    Route::post('/matches/{id}/send-back', [LedgerController::class, 'sendBack'])->whereNumber('id');
+    Route::post('/matches/{id}/withdraw', [LedgerController::class, 'withdraw'])->whereNumber('id');
+    Route::post('/payments/{transaction}/set-aside', [LedgerController::class, 'setAside'])->whereNumber('transaction');
+    Route::post('/payments/{transaction}/restore', [LedgerController::class, 'restore'])->whereNumber('transaction');
+    Route::post('/payments/{transaction}/match', [LedgerController::class, 'pair'])->whereNumber('transaction');
 
-    Route::get('/syarikat', [CompanyController::class, 'index']);
-    Route::post('/syarikat/baru', [CompanyController::class, 'store'])->middleware('throttle:10,1');
-    Route::post('/syarikat/{id}/pilih', [CompanyController::class, 'choose'])->whereNumber('id');
+    Route::get('/companies', [CompanyController::class, 'index']);
+    Route::post('/companies/new', [CompanyController::class, 'store'])->middleware('throttle:10,1');
+    Route::post('/companies/{id}/choose', [CompanyController::class, 'choose'])->whereNumber('id');
 
-    Route::get('/kata-laluan', [TeamController::class, 'editPassword']);
-    Route::post('/kata-laluan', [TeamController::class, 'changePassword'])->middleware('throttle:10,1');
+    Route::get('/password', [TeamController::class, 'editPassword']);
+    Route::post('/password', [TeamController::class, 'changePassword'])->middleware('throttle:10,1');
     Route::middleware('can:manage-team')->group(function () {
-        Route::get('/sambungan', [IntegrationController::class, 'index']);
-        Route::post('/sambungan/kunci', [IntegrationController::class, 'createToken']);
-        Route::post('/sambungan/kunci/{id}/batal', [IntegrationController::class, 'revokeToken'])->whereNumber('id');
-        Route::post('/sambungan/webhook', [IntegrationController::class, 'saveWebhook']);
-        Route::post('/sambungan/webhook/matikan', [IntegrationController::class, 'stopWebhook']);
-        Route::post('/sambungan/webhook/uji', [IntegrationController::class, 'testWebhook'])->middleware('throttle:10,1');
-        Route::post('/sambungan/penghantaran/{id}/semula', [IntegrationController::class, 'retry'])->whereNumber('id');
+        Route::get('/integrations', [IntegrationController::class, 'index']);
+        Route::post('/integrations/keys', [IntegrationController::class, 'createToken']);
+        Route::post('/integrations/keys/{id}/revoke', [IntegrationController::class, 'revokeToken'])->whereNumber('id');
+        Route::post('/integrations/webhook', [IntegrationController::class, 'saveWebhook']);
+        Route::post('/integrations/webhook/stop', [IntegrationController::class, 'stopWebhook']);
+        Route::post('/integrations/webhook/test', [IntegrationController::class, 'testWebhook'])->middleware('throttle:10,1');
+        Route::post('/integrations/deliveries/{id}/retry', [IntegrationController::class, 'retry'])->whereNumber('id');
 
-        Route::get('/pengguna', [TeamController::class, 'index']);
-        Route::post('/pengguna', [TeamController::class, 'store']);
-        Route::post('/pengguna/had', [TeamController::class, 'limit']);
-        Route::post('/pengguna/{user}', [TeamController::class, 'update'])->whereNumber('user');
-        Route::post('/pengguna/{user}/kata-laluan', [TeamController::class, 'resetPassword'])->whereNumber('user');
+        Route::get('/people', [TeamController::class, 'index']);
+        Route::post('/people', [TeamController::class, 'store']);
+        Route::post('/people/limit', [TeamController::class, 'limit']);
+        Route::post('/people/{user}', [TeamController::class, 'update'])->whereNumber('user');
+        Route::post('/people/{user}/password', [TeamController::class, 'resetPassword'])->whereNumber('user');
     });
 });

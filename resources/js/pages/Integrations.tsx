@@ -14,8 +14,8 @@ type Props = {
 };
 
 const whole = (n: number) => n.toLocaleString('en-MY');
-const events: Record<string, string> = { 'invoice.paid': 'dah dibayar', 'invoice.reopened': 'dibuka semula', ping: 'Mesej ujian' };
-const looks: Record<Delivery['status'], [string, IconName]> = { delivered: ['Diterima', 'check'], pending: ['Menunggu', 'wait'], failed: ['Gagal', 'close'] };
+const events: Record<string, string> = { 'invoice.paid': 'paid', 'invoice.reopened': 'reopened', ping: 'Test message' };
+const looks: Record<Delivery['status'], [string, IconName]> = { delivered: ['Delivered', 'check'], pending: ['Waiting', 'wait'], failed: ['Failed', 'close'] };
 
 export default function Integrations({ base, tokens, webhook, received, sent, waiting, deliveries, fresh }: Props) {
     const [open, setOpen] = useState<null | 'token' | 'webhook' | 'example' | Token>(null);
@@ -27,55 +27,55 @@ export default function Integrations({ base, tokens, webhook, received, sent, wa
 
     return (
         <>
-            <Head title="Sambungan" />
-            <div className="heading"><h1>Sambungan</h1><button onClick={() => setOpen('example')}>Contoh</button></div>
+            <Head title="Integrations" />
+            <div className="heading"><h1>Integrations</h1><button onClick={() => setOpen('example')}>Examples</button></div>
 
             <section className="hero bridge">
-                <div className="from-out"><h2>Invois masuk</h2><p className="figure"><CountUp value={received} format={whole} /></p><p>{tokens.length > 0 ? 'Diterima terus daripada sistem lain' : 'Belum ada sistem yang disambung'}</p></div>
+                <div className="from-out"><h2>Invoices in</h2><p className="figure"><CountUp value={received} format={whole} /></p><p>{tokens.length > 0 ? 'Received straight from other systems' : 'No system connected yet'}</p></div>
                 <Bridge inbound={tokens.length > 0} outbound={on} />
-                <div className="to-out"><h2>Berita keluar</h2><p className="figure"><CountUp value={sent} format={whole} /></p><p>{on ? 'Dihantar bila invois dah dibayar' : 'Belum ada alamat untuk dihantar'}</p></div>
+                <div className="to-out"><h2>Updates out</h2><p className="figure"><CountUp value={sent} format={whole} /></p><p>{on ? 'Sent when an invoice is paid' : 'No address to send to yet'}</p></div>
             </section>
 
             <div className="links">
                 <section className="card">
-                    <header><div><h2>Kunci API</h2><p>Untuk sistem yang menghantar invois ke sini</p></div><button className="primary" onClick={() => setOpen('token')}>Cipta kunci</button></header>
-                    {tokens.length === 0 && <p className="blank">Cipta satu kunci untuk setiap sistem. Kalau satu bocor, batalkan yang itu sahaja.</p>}
+                    <header><div><h2>API keys</h2><p>For systems that send invoices here</p></div><button className="primary" onClick={() => setOpen('token')}>Create key</button></header>
+                    {tokens.length === 0 && <p className="blank">Create one key for each system. If one leaks, revoke only that one.</p>}
                     <ul className="rows">
                         {tokens.map((t) => (
                             <li key={t.id}>
-                                <span className="badge hijau-badge"><Icon name="key" size={20} /></span>
-                                <p><b>{t.name}</b><small>Berakhir {t.hint}, oleh {t.by}, {t.at}</small><small>{t.used ? `Diguna ${t.used}` : 'Belum pernah diguna'}</small></p>
-                                <button aria-label={`Batalkan kunci ${t.name}`} onClick={() => setOpen(t)}>Batalkan</button>
+                                <span className="badge certain-badge"><Icon name="key" size={20} /></span>
+                                <p><b>{t.name}</b><small>Ends in {t.hint}, by {t.by}, {t.at}</small><small>{t.used ? `Used ${t.used}` : 'Never used'}</small></p>
+                                <button aria-label={`Revoke key ${t.name}`} onClick={() => setOpen(t)}>Revoke</button>
                             </li>
                         ))}
                     </ul>
                 </section>
 
                 <section className="card">
-                    <header><div><h2>Webhook</h2><p>Beritahu sistem lain bila invois dibayar</p></div>{!on && <button className="primary" onClick={() => setOpen('webhook')}>Tetapkan</button>}</header>
+                    <header><div><h2>Webhook</h2><p>Tell another system when an invoice is paid</p></div>{!on && <button className="primary" onClick={() => setOpen('webhook')}>Set up</button>}</header>
                     {on ? (
                         <>
                             <p className="address">{webhook!.url}</p>
                             <div className="acts">
-                                <button onClick={() => router.post('/sambungan/webhook/uji', {}, { preserveScroll: true })}>Hantar ujian</button>
-                                <button onClick={() => setOpen('webhook')}>Tukar</button>
-                                <button className="danger" onClick={() => router.post('/sambungan/webhook/matikan', {}, { preserveScroll: true })}>Matikan</button>
+                                <button onClick={() => router.post('/integrations/webhook/test', {}, { preserveScroll: true })}>Send test</button>
+                                <button onClick={() => setOpen('webhook')}>Change</button>
+                                <button className="danger" onClick={() => router.post('/integrations/webhook/stop', {}, { preserveScroll: true })}>Turn off</button>
                             </div>
                         </>
-                    ) : <p className="blank">Tanpa webhook, sistem lain masih boleh bertanya status invois melalui API.</p>}
+                    ) : <p className="blank">Without a webhook, other systems can still ask for an invoice's status through the API.</p>}
                 </section>
             </div>
 
             {deliveries.length > 0 && (
                 <section className="card sent">
-                    <header><div><h2>Penghantaran terkini</h2><p>Kalau gagal, dicuba semula sehingga 6 kali</p></div></header>
+                    <header><div><h2>Recent deliveries</h2><p>Failed deliveries are tried up to 6 times</p></div></header>
                     <ol className="ticks" aria-hidden="true">{[...deliveries].reverse().map((d, i) => <li key={d.id} className={d.status} title={looks[d.status][0]} style={{ animationDelay: `${i * 14}ms` }} />)}</ol>
                     <ul className="rows">
                         {deliveries.slice(0, 10).map((d) => (
                             <li key={d.id}>
-                                <span className={`badge ${{ delivered: 'hijau-badge', pending: 'kuning', failed: 'failed' }[d.status]}`}><Icon name={looks[d.status][1]} size={20} /></span>
-                                <p><b>{d.number} {events[d.type] ?? d.type}</b><small>{looks[d.status][0]}, {d.at}{d.attempts > 1 && `, percubaan ke-${d.attempts}`}</small>{d.error && <small className="problem">{d.error}</small>}</p>
-                                {d.status === 'failed' && on && <button onClick={() => router.post(`/sambungan/penghantaran/${d.id}/semula`, {}, { preserveScroll: true })}>Cuba semula</button>}
+                                <span className={`badge ${{ delivered: 'certain-badge', pending: 'review', failed: 'failed' }[d.status]}`}><Icon name={looks[d.status][1]} size={20} /></span>
+                                <p><b>{d.number} {events[d.type] ?? d.type}</b><small>{looks[d.status][0]}, {d.at}{d.attempts > 1 && `, attempt ${d.attempts}`}</small>{d.error && <small className="problem">{d.error}</small>}</p>
+                                {d.status === 'failed' && on && <button onClick={() => router.post(`/integrations/deliveries/${d.id}/retry`, {}, { preserveScroll: true })}>Try again</button>}
                             </li>
                         ))}
                     </ul>
@@ -86,15 +86,15 @@ export default function Integrations({ base, tokens, webhook, received, sent, wa
             {open === 'webhook' && <SetWebhook url={webhook?.url ?? ''} onClose={close} />}
             {open === 'example' && <Example base={base} onClose={close} />}
             {open && typeof open === 'object' && (
-                <Modal title="Batalkan kunci ini?" onClose={close} footer={<button className="danger" onClick={() => router.post(`/sambungan/kunci/${open.id}/batal`, {}, { onSuccess: close })}>Batalkan kunci</button>}>
-                    <p>"{open.name}" terus tak boleh menghantar invois. Invois yang dah diterima kekal. Kunci yang dibatalkan tak boleh dihidupkan semula.</p>
+                <Modal title="Revoke this key?" onClose={close} footer={<button className="danger" onClick={() => router.post(`/integrations/keys/${open.id}/revoke`, {}, { onSuccess: close })}>Revoke key</button>}>
+                    <p>"{open.name}" stops being able to send invoices at once. Invoices already received stay. A revoked key cannot be turned back on.</p>
                 </Modal>
             )}
             {fresh && fresh.value !== seen && !open && (
-                <Modal title={fresh.kind === 'token' ? 'Simpan kunci ini' : 'Simpan rahsia ini'} onClose={() => setSeen(fresh.value)} footer={<button className="primary" onClick={() => setSeen(fresh.value)}>Dah simpan</button>}>
-                    <p className="callout">Ia ditunjukkan sekali sahaja. Salin sekarang.</p>
-                    <Copy text={fresh.value} label={fresh.kind === 'token' ? 'Kunci API' : 'Rahsia webhook'} />
-                    <p className="hint">{fresh.kind === 'token' ? 'Letak kunci ini dalam sistem yang akan menghantar invois. Sesiapa yang memegangnya boleh menambah dan membaca invois syarikat ini.' : 'Guna rahsia ini untuk memastikan mesej yang diterima memang daripada PadanBank.'}</p>
+                <Modal title={fresh.kind === 'token' ? 'Save this key' : 'Save this secret'} onClose={() => setSeen(fresh.value)} footer={<button className="primary" onClick={() => setSeen(fresh.value)}>I saved it</button>}>
+                    <p className="callout">It is shown only once. Copy it now.</p>
+                    <Copy text={fresh.value} label={fresh.kind === 'token' ? 'API key' : 'Webhook secret'} />
+                    <p className="hint">{fresh.kind === 'token' ? 'Put this key in the system that will send invoices. Anyone who has it can add and read this company\'s invoices.' : 'Use this secret to check that a message really came from PadanBank.'}</p>
                 </Modal>
             )}
         </>
@@ -105,9 +105,9 @@ function NewToken({ onClose }: { onClose: () => void }) {
     const form = useForm({ name: '' });
 
     return (
-        <Modal title="Cipta kunci API" onClose={onClose} footer={<button className="primary" form="new-token" disabled={form.processing}>Cipta kunci</button>}>
-            <form id="new-token" className="stack" onSubmit={(e) => { e.preventDefault(); form.post('/sambungan/kunci', { onSuccess: onClose }); }}>
-                <label className="field">Sistem yang akan menggunakannya<input required maxLength={60} placeholder="Contoh: Sistem invois" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />{form.errors.name && <span className="problem" role="alert">{form.errors.name}</span>}</label>
+        <Modal title="Create API key" onClose={onClose} footer={<button className="primary" form="new-token" disabled={form.processing}>Create key</button>}>
+            <form id="new-token" className="stack" onSubmit={(e) => { e.preventDefault(); form.post('/integrations/keys', { onSuccess: onClose }); }}>
+                <label className="field">System that will use it<input required maxLength={60} placeholder="Example: Invoice system" value={form.data.name} onChange={(e) => form.setData('name', e.target.value)} />{form.errors.name && <span className="problem" role="alert">{form.errors.name}</span>}</label>
             </form>
         </Modal>
     );
@@ -117,10 +117,10 @@ function SetWebhook({ url, onClose }: { url: string; onClose: () => void }) {
     const form = useForm({ url });
 
     return (
-        <Modal title="Tetapkan webhook" onClose={onClose} footer={<button className="primary" form="webhook" disabled={form.processing}>Simpan alamat</button>}>
-            <form id="webhook" className="stack" onSubmit={(e) => { e.preventDefault(); form.post('/sambungan/webhook', { onSuccess: onClose }); }}>
-                <label className="field">Alamat penerima<input type="url" inputMode="url" autoCapitalize="off" required maxLength={500} placeholder="https://sistem-kau.com/padanbank" value={form.data.url} onChange={(e) => form.setData('url', e.target.value)} />{form.errors.url && <span className="problem" role="alert">{form.errors.url}</span>}</label>
-                <p className="hint">Setiap kali alamat disimpan, rahsia baru dijana dan yang lama terbatal.</p>
+        <Modal title="Set up webhook" onClose={onClose} footer={<button className="primary" form="webhook" disabled={form.processing}>Save address</button>}>
+            <form id="webhook" className="stack" onSubmit={(e) => { e.preventDefault(); form.post('/integrations/webhook', { onSuccess: onClose }); }}>
+                <label className="field">Receiver address<input type="url" inputMode="url" autoCapitalize="off" required maxLength={500} placeholder="https://your-system.com/padanbank" value={form.data.url} onChange={(e) => form.setData('url', e.target.value)} />{form.errors.url && <span className="problem" role="alert">{form.errors.url}</span>}</label>
+                <p className="hint">Each time you save an address, a new secret is made and the old one stops working.</p>
             </form>
         </Modal>
     );
@@ -128,13 +128,13 @@ function SetWebhook({ url, onClose }: { url: string; onClose: () => void }) {
 
 function Example({ base, onClose }: { base: string; onClose: () => void }) {
     return (
-        <Modal title="Contoh penggunaan" onClose={onClose}>
-            <h3>Hantar invois</h3>
-            <Copy label="Contoh menghantar invois" text={`curl ${base}/invoices \\\n  -H "Authorization: Bearer KUNCI_KAU" \\\n  -H "Content-Type: application/json" \\\n  -d '{"invoices":[{"number":"INV-3001","customer":"Kedai Maju","date":"2026-11-02","amount_sen":125000}]}'`} />
-            <p className="hint">Jumlah dalam sen. Selamat dihantar semula: nombor yang sama tak akan masuk dua kali.</p>
-            <h3>Tanya status</h3>
-            <Copy label="Contoh bertanya status" text={`curl ${base}/invoices/INV-3001 \\\n  -H "Authorization: Bearer KUNCI_KAU"`} />
-            <p className="hint">Dokumentasi penuh ada dalam docs/API.md.</p>
+        <Modal title="Examples" onClose={onClose}>
+            <h3>Send an invoice</h3>
+            <Copy label="Example of sending an invoice" text={`curl ${base}/invoices \\\n  -H "Authorization: Bearer YOUR_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"invoices":[{"number":"INV-3001","customer":"Kedai Maju","date":"2026-11-02","amount_sen":125000}]}'`} />
+            <p className="hint">Amounts are in sen. Safe to send again: the same number is never added twice.</p>
+            <h3>Ask for a status</h3>
+            <Copy label="Example of asking for a status" text={`curl ${base}/invoices/INV-3001 \\\n  -H "Authorization: Bearer YOUR_KEY"`} />
+            <p className="hint">Full documentation is in docs/API.md.</p>
         </Modal>
     );
 }

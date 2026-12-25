@@ -7,16 +7,16 @@ use Illuminate\Console\Command;
 
 class PadanBenchmark extends Command
 {
-    protected $signature = 'padan:benchmark {--tune : Guna seed 1-20 (untuk laras markah) dan bukan seed ujian 101-140}';
+    protected $signature = 'padan:benchmark {--tune : Use seeds 1-20 (for tuning scores) instead of the test seeds 101-140}';
 
-    protected $description = 'Ukur ketepatan padanan dengan data rekaan yang jawapannya diketahui';
+    protected $description = 'Measure matching accuracy on generated data with known answers';
 
     public function handle(): int
     {
         $seeds = $this->option('tune') ? range(1, 20) : range(101, 140);
         $start = microtime(true);
         $rows = [];
-        foreach (['Tanpa ingatan' => false, 'Selepas sebulan pengesahan' => true] as $name => $remember) {
+        foreach (['Nothing remembered' => false, 'After a month of confirming' => true] as $name => $remember) {
             $n = Benchmark::run($seeds, $remember);
             $rows[] = [
                 $name, $n['txns'],
@@ -25,8 +25,8 @@ class PadanBenchmark extends Command
                 self::pct($n['none'], $n['txns']),
             ];
         }
-        $this->table(['Keadaan', 'Transaksi', 'Hijau', 'Hijau betul', 'Hijau salah', 'Kuning', 'Kuning betul', 'Merah'], $rows);
-        $this->line(sprintf('Seed %d-%d, %.1f saat', $seeds[0], end($seeds), microtime(true) - $start));
+        $this->table(['Setting', 'Payments', 'Certain', 'Certain and right', 'Certain but wrong', 'To review', 'Review and right', 'No match'], $rows);
+        $this->line(sprintf('Seeds %d-%d, %.1f seconds', $seeds[0], end($seeds), microtime(true) - $start));
 
         return self::SUCCESS;
     }

@@ -13,7 +13,7 @@ createInertiaApp({
     title: (title) => (title ? `${title} | PadanBank` : 'PadanBank'),
     resolve: (name) => {
         const page = pages[`./pages/${name}.tsx`];
-        // Shell kekal terpasang antara halaman, jadi penanda menu boleh meluncur dan bukan melompat.
+        // Shell stays mounted between pages, so the menu marker can glide instead of jump.
         if (name !== 'Login') page.default.layout ??= (content) => <Shell>{content}</Shell>;
         return page;
     },

@@ -23,7 +23,7 @@ class CompanyController extends Controller
 
         return Inertia::render('Companies', [
             'can_add' => $mine->contains(fn (Membership $m) => $m->role === Role::Admin),
-            // Tiada query yang merentas syarikat. Setiap satu dibuka bergilir, dengan pengasingan yang sama.
+            // No query crosses companies. Each one is opened in turn, with the same separation.
             'companies' => $mine->map(fn (Membership $m) => Tenant::run($m->company_id, fn () => [
                 'id' => $m->company_id, 'name' => $m->company->name, 'role' => $m->role->label(),
                 'flow' => DashboardController::flow(),
@@ -36,18 +36,18 @@ class CompanyController extends Controller
     public function store(Request $request): RedirectResponse
     {
         abort_unless($request->user()->memberships()->where(['active' => true, 'role' => Role::Admin])->exists(), 403);
-        $data = $request->validate(['name' => 'required|string|max:80'], ['name.*' => 'Masukkan nama syarikat, tak lebih 80 aksara.']);
+        $data = $request->validate(['name' => 'required|string|max:80'], ['name.*' => 'Enter a company name of up to 80 characters.']);
 
         $company = DB::transaction(function () use ($data, $request) {
             $company = Company::create($data);
             $company->memberships()->create(['user_id' => $request->user()->id, 'role' => Role::Admin]);
-            Tenant::run($company->id, fn () => AuditLog::create(['user_id' => $request->user()->id, 'action' => 'syarikat', 'summary' => "Cipta syarikat {$company->name}"]));
+            Tenant::run($company->id, fn () => AuditLog::create(['user_id' => $request->user()->id, 'action' => 'company', 'summary' => "Created company {$company->name}"]));
 
             return $company;
         });
         $request->session()->put('company_id', $company->id);
 
-        return redirect('/muat-naik')->with('notice', "{$company->name} dicipta. Mula dengan senarai invois.");
+        return redirect('/upload')->with('notice', "{$company->name} is ready. Start with your invoice list.");
     }
 
     public function choose(Request $request, int $id): RedirectResponse
@@ -56,6 +56,6 @@ class CompanyController extends Controller
         abort_unless((bool) $membership, 404);
         $request->session()->put('company_id', $id);
 
-        return redirect('/')->with('notice', "Sekarang dalam {$membership->company->name}.");
+        return redirect('/')->with('notice', "Now in {$membership->company->name}.");
     }
 }

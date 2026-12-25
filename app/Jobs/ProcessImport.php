@@ -13,12 +13,12 @@ use Illuminate\Support\Facades\Storage;
 use InvalidArgumentException;
 use Throwable;
 
-/** Selamat diulang: baris yang sama tak akan masuk dua kali. */
+/** Safe to repeat: the same row is never added twice. */
 class ProcessImport implements ShouldQueue
 {
     use Queueable;
 
-    // Satu percubaan sahaja. Kalau gagal, pengguna nampak sebabnya dan boleh muat naik semula dengan selamat.
+    // One attempt only. If it fails, the user sees why and can safely upload again.
     public int $tries = 1;
 
     public int $timeout = 600;
@@ -67,10 +67,10 @@ class ProcessImport implements ShouldQueue
 
     public function failed(Throwable $e): void
     {
-        $this->finish(['status' => 'failed', 'failure' => 'Fail tak dapat diproses. Muat naik semula. Baris yang dah masuk tak akan berganda.']);
+        $this->finish(['status' => 'failed', 'failure' => 'The file could not be processed. Upload it again. Rows already added will not be duplicated.']);
     }
 
-    /** Fail mentah mengandungi data bank, jadi dibuang sebaik sahaja selesai. */
+    /** The raw file holds bank data, so it is deleted as soon as it is done. */
     private function finish(array $state): void
     {
         if ($this->import->path) {
@@ -85,7 +85,7 @@ class ProcessImport implements ShouldQueue
 
         return array_map(function ($row) use (&$seen) {
             $content = json_encode([$row['date'], $row['description'], $row['reference'], $row['amount_sen']]);
-            // Dua bayaran yang memang serupa dalam satu fail dapat nombor giliran berbeza, jadi kedua-duanya disimpan.
+            // Two genuinely identical payments in one file get different sequence numbers, so both are kept.
             $seen[$content] = ($seen[$content] ?? 0) + 1;
 
             return [...$row, ...$this->stamps(), 'fingerprint' => hash('sha256', $content.'#'.$seen[$content])];
@@ -100,7 +100,7 @@ class ProcessImport implements ShouldQueue
         foreach ($rows as $row) {
             $now = [$row['amount_sen'], $row['customer']];
             if (($known[$row['number']] ?? $now) !== $now) {
-                $errors[] = ['row' => null, 'message' => "Invois {$row['number']} dah ada dengan jumlah atau pelanggan lain. Rekod asal dikekalkan."];
+                $errors[] = ['row' => null, 'message' => "Invoice {$row['number']} already exists with a different amount or customer. The first record was kept."];
 
                 continue;
             }

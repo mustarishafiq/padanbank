@@ -20,13 +20,13 @@ class Invoice extends Model
         $q->where('balance_sen', '>', 0);
     }
 
-    /** Masih ada baki, dan tak ditahan oleh permohonan yang menunggu kelulusan. */
+    /** Still has a balance, and is not held by a request waiting for approval. */
     public function scopeAvailable(Builder $q): void
     {
         $q->open()->whereDoesntHave('pairings', fn ($p) => $p->where('status', 'pending'));
     }
 
-    /** Bentuk yang dilihat oleh sistem luar, melalui API dan webhook. */
+    /** What other systems see, through the API and webhook. */
     public function forApi(): array
     {
         $balance = $this->balanceSen();

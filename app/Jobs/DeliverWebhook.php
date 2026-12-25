@@ -12,12 +12,12 @@ use Illuminate\Support\Facades\Http;
 use InvalidArgumentException;
 use Throwable;
 
-/** Sekurang-kurangnya sekali: penerima mesti abaikan id yang dah pernah diterima. */
+/** At least once: the receiver must ignore an id it has already seen. */
 class DeliverWebhook implements ShouldQueue
 {
     use Queueable;
 
-    /** Saat antara percubaan. Enam percubaan dalam lebih kurang 2 jam 36 minit. */
+    /** Seconds between attempts. Six attempts over about 2 hours 36 minutes. */
     public const WAITS = [10, 60, 300, 1800, 7200];
 
     public int $tries = 10;
@@ -26,7 +26,7 @@ class DeliverWebhook implements ShouldQueue
 
     public function __construct(public int $deliveryId)
     {
-        $this->onQueue('webhooks'); // penerima yang perlahan tak menahan kerja padanan
+        $this->onQueue('webhooks'); // a slow receiver does not hold up matching
     }
 
     public function handle(): void
@@ -37,7 +37,7 @@ class DeliverWebhook implements ShouldQueue
         }
         $hook = Webhook::first();
         if (! $hook?->active) {
-            $delivery->update(['status' => 'failed', 'error' => 'Webhook dimatikan sebelum sempat dihantar.']);
+            $delivery->update(['status' => 'failed', 'error' => 'The webhook was turned off before this was sent.']);
 
             return;
         }
@@ -49,11 +49,11 @@ class DeliverWebhook implements ShouldQueue
                 ->withHeaders(['User-Agent' => 'PadanBank-Webhook', 'X-PadanBank-Signature' => self::signature($body, $hook->secret, time())])
                 ->withBody($body, 'application/json')->post($hook->url);
             $code = $response->status();
-            $error = $response->successful() ? null : "Penerima menjawab {$code}.";
+            $error = $response->successful() ? null : "The receiver answered {$code}.";
         } catch (InvalidArgumentException $e) {
             $error = $e->getMessage();
         } catch (ConnectionException) {
-            $error = 'Penerima tak dapat dihubungi, atau tak menjawab dalam 5 saat.';
+            $error = 'The receiver could not be reached, or did not answer within 5 seconds.';
         }
 
         $attempts = $delivery->attempts + 1;
@@ -70,10 +70,10 @@ class DeliverWebhook implements ShouldQueue
 
     public function failed(Throwable $e): void
     {
-        WebhookDelivery::whereKey($this->deliveryId)->where('status', 'pending')->update(['status' => 'failed', 'error' => 'Penghantaran terhenti. Cuba semula.']);
+        WebhookDelivery::whereKey($this->deliveryId)->where('status', 'pending')->update(['status' => 'failed', 'error' => 'The delivery stopped. Try again.']);
     }
 
-    /** Masa ditandatangani bersama isi, supaya salinan lama boleh ditolak oleh penerima. */
+    /** The time is signed together with the body, so a receiver can refuse an old copy. */
     public static function signature(string $body, string $secret, int $time): string
     {
         return "t={$time},v1=".hash_hmac('sha256', "{$time}.{$body}", $secret);

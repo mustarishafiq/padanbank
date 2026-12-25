@@ -4,6 +4,6 @@ namespace App\Matching;
 
 enum Band: string
 {
-    case Certain = 'hijau';
-    case Review = 'kuning';
+    case Certain = 'certain';
+    case Review = 'review';
 }

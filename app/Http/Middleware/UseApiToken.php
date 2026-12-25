@@ -8,7 +8,7 @@ use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/** Kunci menentukan syarikat. Permintaan tak boleh memilih syarikat sendiri. */
+/** The key decides the company. A request cannot choose its own. */
 class UseApiToken
 {
     public function handle(Request $request, Closure $next): Response

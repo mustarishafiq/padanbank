@@ -6,8 +6,8 @@ use Illuminate\Support\Facades\DB;
 use LogicException;
 
 /**
- * Syarikat semasa. Nilainya disimpan pada sambungan PostgreSQL, dan row-level security menapis setiap query dengannya.
- * Kalau sambungan terputus, nilai itu hilang bersamanya, jadi query tak nampak apa-apa dan bukannya nampak semua.
+ * The current company. It is kept on the PostgreSQL connection, and row-level security filters every query by it.
+ * If the connection drops, the value goes with it, so queries see nothing rather than everything.
  */
 final class Tenant
 {
@@ -20,7 +20,7 @@ final class Tenant
 
     public static function id(): int
     {
-        return self::current() ?? throw new LogicException('Tiada syarikat dipilih.');
+        return self::current() ?? throw new LogicException('No company chosen.');
     }
 
     public static function use(?int $companyId): void

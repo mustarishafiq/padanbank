@@ -2,13 +2,13 @@
 
 namespace App\Matching;
 
-/** Cari nombor invois dalam teks penyata yang bersepah: "INV-1023", "INV 1023 1024", "inv1023/1024". */
+/** Finds invoice numbers in messy statement text: "INV-1023", "INV 1023 1024", "inv1023/1024". */
 final class ReferenceIndex
 {
     /** @var array<string, int> */
     private array $full = [];
 
-    /** @var array<string, list<int>> nombor hujung -> id invois */
+    /** @var array<string, list<int>> trailing number -> invoice ids */
     private array $tail = [];
 
     /** @param iterable<Bill> $bills */
@@ -32,10 +32,10 @@ final class ReferenceIndex
         $count = count($tokens);
 
         for ($i = 0; $i < $count; $i++) {
-            // Paling panjang dulu, supaya "INV 2026 0012" tak tersalah baca sebagai "INV2026".
+            // Longest first, so "INV 2026 0012" is not misread as "INV2026".
             for ($size = min(5, $count - $i); $size >= 1; $size--) {
                 $joined = implode('', array_slice($tokens, $i, $size));
-                // Nombor semata-mata terlalu kabur untuk dikira rujukan penuh.
+                // Bare numbers are too vague to count as a full reference.
                 if (isset($this->full[$joined]) && ! ctype_digit($joined)) {
                     $full[] = $this->full[$joined];
                     $i += $size - 1;
@@ -45,7 +45,7 @@ final class ReferenceIndex
             }
             $owners = $this->tail[$tokens[$i]] ?? [];
             if (count($owners) === 1) {
-                // "INV1023 1024": nombor selepas rujukan penuh mewarisi awalannya.
+                // "INV1023 1024": a number after a full reference inherits its prefix.
                 $full !== [] ? $full[] = $owners[0] : $loose[] = $owners[0];
             }
         }

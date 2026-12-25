@@ -6,7 +6,7 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use InvalidArgumentException;
 
-/** Carian dan tapisan Semakan. Dikongsi oleh senarai, kiraan tab dan "Sahkan semua", supaya ketiga-tiganya sentiasa bermaksud set yang sama. */
+/** Search and filter for Review. Shared by the list, the tab counts and "Confirm all", so all three always mean the same set. */
 final readonly class PaymentFilter
 {
     private function __construct(public string $search, public ?string $month) {}
@@ -14,7 +14,7 @@ final readonly class PaymentFilter
     public static function from(Request $request): self
     {
         $search = $request->input('q');
-        $month = $request->input('bulan');
+        $month = $request->input('month');
 
         return new self(
             is_string($search) ? mb_substr(trim($search), 0, 100) : '',
@@ -31,9 +31,9 @@ final readonly class PaymentFilter
                 $q->where('description', 'ilike', $like)->orWhere('reference', 'ilike', $like)
                     ->orWhereHas('pairing.invoices', fn ($i) => $i->where('number', 'ilike', $like)->orWhere('customer', 'ilike', $like));
                 try {
-                    $q->orWhere('amount_sen', Money::parse($this->search)); // "1,300" atau "RM1300.00"
+                    $q->orWhere('amount_sen', Money::parse($this->search)); // "1,300" or "RM1300.00"
                 } catch (InvalidArgumentException) {
-                    // Bukan jumlah.
+                    // Not an amount.
                 }
             }));
     }

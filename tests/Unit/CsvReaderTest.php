@@ -46,7 +46,7 @@ class CsvReaderTest extends TestCase
 
     public function test_names_the_missing_column(): void
     {
-        $this->expectExceptionMessage('Pelanggan');
+        $this->expectExceptionMessage('Customer');
         CsvReader::read("No Invois,Tarikh,Jumlah\n", 'invoice');
     }
 }

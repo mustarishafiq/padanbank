@@ -1,7 +1,7 @@
 import { Head, Link, router, usePoll } from '@inertiajs/react';
 import { AnimatePresence, motion } from 'motion/react';
 import { useEffect, useState } from 'react';
-import { rm } from '../money';
+import { plural, rm } from '../money';
 import FilterBar, { reviewUrl } from '../parts/FilterBar';
 import Icon from '../parts/Icon';
 import Modal from '../parts/Modal';
@@ -13,14 +13,14 @@ import { statuses, type Filter, type Page, type Row, type Tab } from '../types';
 
 type Props = { large: number; waiting: number; approval_limit: number; tab: Tab; filter: Filter; months: string[]; counts: Record<Tab, { count: number; sen: number }>; working: boolean; rows: Page<Row> };
 
-const order = ['hijau', 'kuning', 'merah', 'sah'] as const;
-const tabs: { key: Tab; label: string }[] = [...order.map((key) => ({ key, label: statuses.find((s) => s.key === key)!.label })), { key: 'asing', label: 'Diasingkan' }];
+const order = ['certain', 'review', 'unmatched', 'confirmed'] as const;
+const tabs: { key: Tab; label: string }[] = [...order.map((key) => ({ key, label: statuses.find((s) => s.key === key)!.label })), { key: 'aside', label: 'Set aside' }];
 const empty: Record<Tab, string> = {
-    hijau: 'Tiada padanan pasti yang menunggu.',
-    kuning: 'Tiada apa yang perlu disemak.',
-    merah: 'Semua duit masuk ada calon invois.',
-    sah: 'Belum ada padanan yang disahkan.',
-    asing: 'Belum ada bayaran yang diasingkan. Buka satu bayaran dan pilih "Bukan bayaran invois".',
+    certain: 'No certain matches are waiting.',
+    review: 'Nothing needs review.',
+    unmatched: 'Every payment has a possible invoice.',
+    confirmed: 'No matches confirmed yet.',
+    aside: 'No payments set aside yet. Open a payment and choose "Not for an invoice".',
 };
 
 export default function Review({ large, waiting, approval_limit, tab, filter, months, counts, working, rows }: Props) {
@@ -29,28 +29,28 @@ export default function Review({ large, waiting, approval_limit, tab, filter, mo
     const [busy, setBusy] = useState(false);
     const total = order.reduce((sum, key) => sum + counts[key].count, 0);
 
-    const filtered = filter.q !== '' || filter.bulan !== '';
+    const filtered = filter.q !== '' || filter.month !== '';
 
-    // Orang lain mungkin sedang menyemak senarai yang sama, dan enjin berjalan di belakang tabir.
+    // Someone else may be reviewing the same list, and the engine runs in the background.
     const { start, stop } = usePoll(working ? 1500 : 5000, { only: ['counts', 'rows', 'working', 'large', 'waiting', 'to_approve'] }, { autoStart: false });
     useEffect(() => { start(); return stop; }, [working]);
 
     return (
         <>
-            <Head title="Semakan" />
+            <Head title="Review" />
             <div className="heading">
-                <h1>Semakan</h1>
+                <h1>Review</h1>
                 <a href="/export" className="button"><Icon name="download" size={20} />Excel</a>
             </div>
 
-            <div className="done" role="img" aria-label={`${counts.sah.count} daripada ${total} bayaran dah disahkan`}>
-                {(['sah', 'hijau', 'kuning', 'merah'] as const).map((key) => counts[key].count > 0 && <i key={key} className={key} style={{ flexGrow: counts[key].count }} />)}
+            <div className="done" role="img" aria-label={`${counts.confirmed.count} of ${total} payments confirmed`}>
+                {(['confirmed', 'certain', 'review', 'unmatched'] as const).map((key) => counts[key].count > 0 && <i key={key} className={key} style={{ flexGrow: counts[key].count }} />)}
             </div>
 
-            {waiting > 0 && <Link href="/kelulusan" className="notice"><Icon name="wait" /><span>{waiting} bayaran besar menunggu kelulusan</span><Icon name="next" size={18} /></Link>}
+            {waiting > 0 && <Link href="/approvals" className="notice"><Icon name="wait" /><span>{plural(waiting, 'large payment')} waiting for approval</span><Icon name="next" size={18} /></Link>}
             {months.length > 0 && <FilterBar tab={tab} filter={filter} months={months} />}
 
-            <nav className="tabs" aria-label="Status padanan">
+            <nav className="tabs" aria-label="Match status">
                 {tabs.map(({ key, label }) => (
                     <Link key={key} href={reviewUrl(key, filter)} preserveScroll preserveState className={key} aria-current={tab === key ? 'page' : undefined}>
                         {tab === key && <motion.span layoutId="tab" className="here" transition={{ type: 'spring', stiffness: 420, damping: 36 }} />}
@@ -60,19 +60,19 @@ export default function Review({ large, waiting, approval_limit, tab, filter, mo
                 ))}
             </nav>
 
-            {tab === 'hijau' && counts.hijau.count > 0 && (
+            {tab === 'certain' && counts.certain.count > 0 && (
                 <div className="bulk">
-                    <p>Jumlah tepat, petunjuk kuat dan tiada calon lain yang hampir.</p>
-                    <button className="primary" onClick={() => setBulk(true)}>Sahkan {filtered ? '' : 'semua '}{counts.hijau.count}</button>
+                    <p>Exact amount, strong clues and no close rival.</p>
+                    <button className="primary" onClick={() => setBulk(true)}>Confirm {filtered ? '' : 'all '}{counts.certain.count}</button>
                 </div>
             )}
 
             {rows.data.length === 0 ? (
                 <div className="none">
                     <Rosette />
-                    <p>{months.length === 0 ? 'Belum ada penyata bank.' : filtered ? 'Tiada bayaran di sini yang sepadan dengan tapisan.' : empty[tab]}</p>
-                    {months.length === 0 && <Link href="/muat-naik" className="button primary">Muat naik fail</Link>}
-                    {filtered && <Link href={reviewUrl(tab, { ...filter, q: '', bulan: '' })} preserveState className="button">Buang tapisan</Link>}
+                    <p>{months.length === 0 ? 'No bank statement yet.' : filtered ? 'No payments here match the filter.' : empty[tab]}</p>
+                    {months.length === 0 && <Link href="/upload" className="button primary">Upload files</Link>}
+                    {filtered && <Link href={reviewUrl(tab, { ...filter, q: '', month: '' })} preserveState className="button">Clear filter</Link>}
                 </div>
             ) : (
                 <ul className="pairs" key={`${reviewUrl(tab, filter)}-${rows.current_page}`}>
@@ -86,14 +86,14 @@ export default function Review({ large, waiting, approval_limit, tab, filter, mo
             {open && <PairModal row={open} onClose={() => setOpen(null)} />}
             {bulk && (
                 <Modal
-                    title={`Sahkan ${counts.hijau.count} padanan?`}
+                    title={`Confirm ${plural(counts.certain.count, 'match', 'matches')}?`}
                     onClose={() => setBulk(false)}
-                    footer={<button className="primary" disabled={busy} onClick={() => router.post('/padanan/sahkan-hijau', { q: filter.q, bulan: filter.bulan }, { onStart: () => setBusy(true), onSuccess: () => setBulk(false), onFinish: () => setBusy(false) })}>Sahkan {counts.hijau.count} padanan</button>}
+                    footer={<button className="primary" disabled={busy} onClick={() => router.post('/matches/confirm-all', { q: filter.q, month: filter.month }, { onStart: () => setBusy(true), onSuccess: () => setBulk(false), onFinish: () => setBusy(false) })}>Confirm {plural(counts.certain.count, 'match', 'matches')}</button>}
                 >
-                    <p className="big">{rm(counts.hijau.sen)}</p>
-                    {filtered && <p className="callout">Hanya {counts.hijau.count} yang sepadan dengan tapisan semasa.</p>}
-                    {large > 0 && <p className="callout">{large} daripadanya {rm(approval_limit)} ke atas, jadi akan dihantar untuk kelulusan.</p>}
-                    <p>Invois berkaitan akan ditanda dah dibayar, dan nama setiap pembayar akan diingati. Setiap satu masih boleh dibatalkan dalam tab Disahkan.</p>
+                    <p className="big">{rm(counts.certain.sen)}</p>
+                    {filtered && <p className="callout">Only the {counts.certain.count} in your current filter.</p>}
+                    {large > 0 && <p className="callout">{large} of these {large === 1 ? 'is' : 'are'} {rm(approval_limit)} or more, so {large === 1 ? 'it goes' : 'they go'} for approval.</p>}
+                    <p>Their invoices are marked as paid, and each payer's name is remembered. You can still undo any of them in the Confirmed tab.</p>
                 </Modal>
             )}
         </>

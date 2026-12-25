@@ -3,11 +3,11 @@ import ChartCard from './ChartCard';
 
 type Bar = { label: string; sen: number; detail?: string; shade?: number };
 
-/** Bar mendatar dengan nilai di hujung. Nilai tepat ada dalam jadual. */
+/** Horizontal bars with the value at the end. Exact values are in the table. */
 export default function Bars({ title, note, name, bars }: { title: string; note: string; name: string; bars: Bar[] }) {
     const max = Math.max(1, ...bars.map((b) => b.sen));
     return (
-        <ChartCard title={title} note={note} head={[name, 'Baki']} rows={bars.some((b) => b.sen > 0) ? bars.map((b) => [b.label, rm(b.sen)]) : []}>
+        <ChartCard title={title} note={note} head={[name, 'Balance']} rows={bars.some((b) => b.sen > 0) ? bars.map((b) => [b.label, rm(b.sen)]) : []}>
             <ul className="bars">
                 {bars.map((b, i) => (
                     <li key={b.label} title={`${b.label}: ${rm(b.sen)}`}>

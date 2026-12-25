@@ -36,7 +36,7 @@ class UserFactory extends Factory
         ];
     }
 
-    /** Jadikan orang ini ahli syarikat, iaitu yang semasa kalau tak dinyatakan. */
+    /** Makes this person a member of a company, the current one unless stated. */
     public function member(Role $role = Role::Staff, ?Company $company = null): static
     {
         return $this->afterCreating(fn (User $user) => $user->memberships()->create(['company_id' => $company->id ?? Tenant::id(), 'role' => $role]));

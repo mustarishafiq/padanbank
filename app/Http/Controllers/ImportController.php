@@ -28,7 +28,7 @@ class ImportController extends Controller
     {
         $data = $request->validate(
             ['kind' => 'required|in:bank,invoice', 'file' => 'required|file|max:10240|extensions:csv,txt|mimetypes:text/plain,text/csv,application/csv'],
-            ['file.max' => 'Fail melebihi 10 MB. Pecahkan ikut bulan, kemudian cuba lagi.', 'file.*' => 'Pilih fail CSV. Kalau fail kau Excel, simpan sebagai CSV dulu.'],
+            ['file.max' => 'The file is over 10 MB. Split it by month, then try again.', 'file.*' => 'Choose a CSV file. If yours is an Excel file, save it as CSV first.'],
         );
 
         $import = Import::create([
@@ -38,6 +38,6 @@ class ImportController extends Controller
         ]);
         ProcessImport::dispatch($import);
 
-        return redirect('/muat-naik');
+        return redirect('/upload');
     }
 }

@@ -2,7 +2,7 @@
 
 namespace App\Matching;
 
-/** Satu duit masuk dalam penyata bank. */
+/** One payment in on the bank statement. */
 final readonly class Txn
 {
     public function __construct(

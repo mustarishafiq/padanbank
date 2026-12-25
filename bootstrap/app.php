@@ -21,15 +21,15 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->web(append: [HandleInertiaRequests::class]);
-        // Syarikat mesti ditetapkan sebelum Laravel mencari {transaction}, kalau tidak RLS menyembunyikan semuanya.
+        // The company must be set before Laravel looks up {transaction}, otherwise RLS hides everything.
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: UseCompany::class);
-        $middleware->prependToPriorityList(before: ThrottleRequests::class, prepend: UseApiToken::class); // had kadar dikira setiap kunci
-        $middleware->redirectGuestsTo('/masuk');
+        $middleware->prependToPriorityList(before: ThrottleRequests::class, prepend: UseApiToken::class); // the rate limit is counted per key
+        $middleware->redirectGuestsTo('/login');
         $middleware->redirectUsersTo('/');
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(fn (Request $request) => $request->is('api/*') || $request->expectsJson());
         $exceptions->dontReport(LedgerConflict::class);
         $exceptions->render(fn (LedgerConflict $e) => back()->with('problem', $e->getMessage()));
-        $exceptions->render(fn (AccessDeniedHttpException $e, Request $request) => $request->user() ? redirect('/')->with('problem', 'Peranan kau tak ada akses ke halaman itu.') : null);
+        $exceptions->render(fn (AccessDeniedHttpException $e, Request $request) => $request->user() ? redirect('/')->with('problem', 'Your role has no access to that page.') : null);
     })->create();

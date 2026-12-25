@@ -5,7 +5,7 @@ namespace Tests\Unit;
 use App\Demo\Benchmark;
 use PHPUnit\Framework\TestCase;
 
-/** Kalau perubahan pada markah merosakkan ketepatan, CI gagal. */
+/** If a change to the scores hurts accuracy, CI fails. */
 class BenchmarkTest extends TestCase
 {
     public function test_green_stays_trustworthy_and_memory_helps(): void
