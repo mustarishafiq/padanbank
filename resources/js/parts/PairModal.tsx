@@ -13,7 +13,7 @@ import SetAside from './SetAside';
 
 export default function PairModal({ row, onClose }: { row: Row; onClose: () => void }) {
     const state = stateOf(row);
-    const { write_off_limit: limit, approval_limit, user } = usePage<Shared & { write_off_limit: number; approval_limit: number }>().props;
+    const { write_off_limit: limit, approval_limit, model_rate, user } = usePage<Shared & { write_off_limit: number; approval_limit: number; model_rate: number }>().props;
     const large = row.amount_sen >= approval_limit;
     const allowed = !large || user!.can_approve; // mengasingkan dan membatalkan
     const [view, setView] = useState<'main' | 'pick' | 'aside' | 'back'>('main');
@@ -56,7 +56,7 @@ export default function PairModal({ row, onClose }: { row: Row; onClose: () => v
 
     return (
         <Modal
-            title={state === 'tunggu' ? 'Menunggu kelulusan' : state === 'sah' ? 'Padanan disahkan' : state === 'hijau' ? 'Padanan pasti' : 'Semak padanan ini'}
+            title={state === 'tunggu' ? 'Menunggu kelulusan' : state === 'sah' ? 'Padanan disahkan' : state === 'hijau' ? 'Padanan pasti' : p.by_model ? 'Cadangan model' : 'Semak padanan ini'}
             onClose={onClose}
             still={moved}
             footer={state === 'tunggu' ? (
@@ -97,7 +97,7 @@ export default function PairModal({ row, onClose }: { row: Row; onClose: () => v
                     <p>{row.description}</p>
                     {row.reference && <small>Rujukan {row.reference}</small>}
                 </div>
-                <Ring score={p.score ?? 100} state={state} size={68} />
+                <Ring score={p.score ?? 100} state={state} size={68} model={p.by_model} />
                 <div>
                     {p.invoices.map((i) => (
                         <div key={i.id} className="bill">
@@ -114,8 +114,14 @@ export default function PairModal({ row, onClose }: { row: Row; onClose: () => v
             )}
             {p.status === 'suggested' && small(-p.difference_sen) && <CloseBalance sen={-p.difference_sen} checked={close} onChange={setClose} />}
 
-            <h3>{p.score === null ? 'Siapa yang padankan' : 'Kenapa padanan ini dicadangkan'}</h3>
-            {p.score !== null && (
+            <h3>{p.score === null ? 'Siapa yang padankan' : p.by_model ? 'Apa yang model nampak' : 'Kenapa padanan ini dicadangkan'}</h3>
+            {p.by_model && p.score !== null && (
+                <div className="guess">
+                    <ul className="ten" aria-hidden="true">{Array.from({ length: 10 }, (_, i) => <li key={i} className={i < model_rate ? undefined : 'miss'} style={{ animationDelay: `${200 + i * 50}ms` }} />)}</ul>
+                    <p>Dalam ujian, kira-kira {model_rate} daripada 10 cadangan begini betul. Peraturan biasa tak cukup yakin, jadi semak dengan teliti.</p>
+                </div>
+            )}
+            {!p.by_model && p.score !== null && (
                 <div className="build" aria-hidden="true">
                     <div className="build-track">
                         {plus.map((r, i) => <i key={r.label} style={{ flexBasis: `${r.points}%`, animationDelay: `${250 + i * 160}ms` }} className={`b${i % 4}`} />)}

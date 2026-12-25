@@ -15,5 +15,6 @@ final readonly class Proposal
         public Band $band,
         public array $reasons,
         public int $differenceSen,
+        public bool $byModel = false,
     ) {}
 }

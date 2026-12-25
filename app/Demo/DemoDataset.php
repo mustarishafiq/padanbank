@@ -10,7 +10,8 @@ use Random\Randomizer;
  * Data rekaan dengan jawapan yang diketahui. Semua syarikat dan orang di sini tidak wujud.
  *
  * Seed sama menghasilkan data sama. Bulan 2 dengan seed sama guna pelanggan yang sama,
- * supaya kesan "ingat nama" boleh diukur.
+ * supaya kesan "ingat nama" boleh diukur. $mess = 3 menggandakan tiga kali nama terpotong, salah taip,
+ * nombor invois silap dan bayaran dua kali. $fixedFees: setiap pelanggan bayar yuran yang sama setiap kali.
  */
 final class DemoDataset
 {
@@ -32,7 +33,7 @@ final class DemoDataset
     /** @var list<array{date: string, description: string, reference: string, amount: int, truth: list<string>}> */
     public array $transactions = [];
 
-    public function __construct(int $seed, int $month = 1, int $invoiceCount = 120)
+    public function __construct(int $seed, int $month = 1, int $invoiceCount = 120, private readonly int $mess = 1, private readonly bool $fixedFees = false)
     {
         $this->r = new Randomizer(new Mt19937($seed));
         $customers = $this->customers(intdiv($invoiceCount, 3));
@@ -60,6 +61,9 @@ final class DemoDataset
             $customer = $this->pick($customers);
             // Separuh harga bulat, supaya jumlah yang sama memang berlaku.
             $amount = $this->chance(50) ? $this->r->getInt(2, 60) * 5000 : $this->r->getInt(4500, 480000);
+            if ($this->fixedFees) {
+                $amount = [15000, 25000, 50000][crc32($customer['name']) % 3];
+            }
             $invoice = [
                 'number' => 'INV-'.(1000 * $month + $i + 1),
                 'customer' => $customer['name'],
@@ -107,17 +111,17 @@ final class DemoDataset
         };
 
         $payer = strtoupper($customer['paysPersonally'] ? $customer['owner'] : $customer['name']);
-        if ($this->chance(30)) {
+        if ($this->chance(30 * $this->mess)) {
             $payer = rtrim(substr($payer, 0, 20)); // bank potong nama
         }
-        if ($this->chance(8) && strlen($payer) > 8) {
+        if ($this->chance(8 * $this->mess) && strlen($payer) > 8) {
             $payer = substr_replace($payer, '', $this->r->getInt(3, strlen($payer) - 2), 1); // salah taip
         }
 
         $refs = '';
         if ($this->chance(55)) {
             $numbers = array_map(fn ($i) => substr($i['number'], 4), $group);
-            if ($this->chance(4)) {
+            if ($this->chance(4 * $this->mess)) {
                 $numbers[0] = (string) ((int) $numbers[0] + 1); // pelanggan silap taip nombor invois
             }
             $refs = match ($this->r->getInt(1, 4)) {
@@ -138,7 +142,7 @@ final class DemoDataset
         ];
         $this->transactions[] = $payment;
 
-        if ($this->chance(3)) { // terbayar dua kali
+        if ($this->chance(3 * $this->mess)) { // terbayar dua kali
             $this->transactions[] = [
                 ...$payment,
                 'date' => gmdate('Y-m-d', strtotime($payment['date'].' UTC') + $this->r->getInt(1, 6) * 86400),

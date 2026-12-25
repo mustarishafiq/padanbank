@@ -13,6 +13,7 @@ const items: Item[] = [
     { href: '/kelulusan', label: 'Kelulusan', icon: 'approve' },
     { href: '/muat-naik', label: 'Muat naik', icon: 'upload' },
     { href: '/kamus-nama', label: 'Nama', icon: 'names', more: true },
+    { href: '/ketepatan', label: 'Ketepatan', icon: 'target', more: true },
     { href: '/sejarah', label: 'Sejarah', icon: 'history', more: true },
 ];
 const team: Item = { href: '/pengguna', label: 'Pengguna', icon: 'team', more: true };

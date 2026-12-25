@@ -139,8 +139,8 @@ button:disabled { opacity: 0.45; cursor: default; scale: none; }
 .welcome h1, .login h1 { font-size: clamp(1.75rem, 8vw, 2.75rem); font-weight: 780; font-stretch: 114%; letter-spacing: -0.025em; }
 
 .chips { display: flex; gap: 0.5rem; margin: 0 -1rem 1rem; padding: 0.125rem 1rem; overflow-x: auto; scrollbar-width: none; }
-.chips a { flex: none; display: grid; place-items: center; min-height: 2.5rem; padding: 0 1rem; border-radius: 2rem; background: #dbe8e9; font-size: 0.9375rem; font-weight: 600; text-decoration: none; transition: background 0.25s, color 0.25s; }
-.chips a[aria-current] { background: var(--petrol); color: #fff; }
+.chips > * { flex: none; display: grid; place-items: center; min-height: 2.5rem; padding: 0 1rem; border-radius: 2rem; background: #dbe8e9; font-size: 0.9375rem; font-weight: 600; text-decoration: none; transition: background 0.25s, color 0.25s; }
+.chips [aria-current], .chips [aria-pressed='true'] { background: var(--petrol); color: #fff; }
 
 .stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem 1rem; margin: 1.5rem 0.25rem; }
 .stats > div { display: grid; align-content: start; gap: 0.125rem; }
@@ -251,6 +251,13 @@ th { position: sticky; top: 0; background: var(--sheet); color: var(--soft); fon
 .ring .arc { stroke: var(--c); stroke-linecap: round; stroke-dasharray: 100; animation: arc 1.1s var(--spring) backwards; transition: stroke-dashoffset 0.4s, stroke 0.3s; }
 @keyframes arc { from { stroke-dashoffset: 100; } }
 .ring b { position: relative; font-size: 0.9375rem; font-weight: 750; }
+.ring.model .track { stroke-dasharray: 1.5 4.260; stroke: #c9b27a; }
+.by-model { margin-top: 0.125rem; color: #7d5600; font-size: 0.8125rem; font-weight: 600; }
+.guess { margin-bottom: 0.5rem; }
+.ten { display: flex; gap: 0.375rem; margin-top: 0.625rem; }
+.ten li { width: 1rem; height: 1rem; border-radius: 50%; background: var(--kuning); animation: dot 0.5s var(--spring) backwards; }
+.ten .miss { background: transparent; box-shadow: inset 0 0 0 2px var(--bad); }
+.guess p { margin-top: 0.5rem; }
 .ring.sah > svg:last-child { position: relative; color: var(--sah); animation: pop 0.45s var(--spring); }
 @keyframes pop { from { scale: 0; rotate: -40deg; } }
 .pager { display: flex; align-items: center; justify-content: center; gap: 1rem; margin-top: 1.25rem; }
@@ -361,6 +368,40 @@ fieldset.choices { min-width: 0; margin: 0; padding: 0; border: 0; }
 .demo :checked ~ small { color: #cfe3e6; }
 .demo input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 
+/* Ketepatan */
+.switches { display: grid; gap: 0.5rem; margin: 1.25rem 0 1rem; }
+.switches .chips { flex-wrap: wrap; margin-bottom: 0; }
+.found { display: grid; }
+.found .hero-text { padding-bottom: 0.5rem; }
+.found h2 { font-size: 1.0625rem; font-weight: 550; }
+.dots { display: flex; flex-wrap: wrap; align-content: center; gap: 5px; padding: 1rem 1.125rem 1.5rem; }
+.dots li { width: 9px; height: 9px; border-radius: 50%; background: var(--gold); animation: dot 0.5s var(--spring) backwards; }
+.dots .miss { background: transparent; box-shadow: inset 0 0 0 1.5px #ff8d9b; }
+@keyframes dot { from { opacity: 0; scale: 0; translate: 0 -14px; } }
+.about { margin: 0.75rem 0.25rem 1.25rem; color: var(--soft); }
+.card.full { grid-column: 1 / -1; }
+.compare { display: grid; gap: 1.125rem; margin-top: 0.5rem; }
+.compare li { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 0.375rem 1rem; }
+.way b, .way small { display: block; line-height: 1.35; }
+.way small { color: var(--soft); }
+.split { grid-column: 1 / -1; grid-row: 2; display: flex; height: 1.75rem; transform: scaleX(0); transform-origin: left; transition: transform 0.9s var(--wait) var(--spring); }
+.used .split { height: 2.5rem; }
+.seen .split { transform: none; }
+.split i { flex-basis: 0; margin-left: 2px; background: var(--c); transition: flex-grow 0.8s var(--spring); }
+.split i:first-child { margin-left: 0; border-radius: 4px 0 0 4px; }
+.split i:last-child { border-radius: 0 4px 4px 0; }
+.split .nothing, .key.nothing { --c: #d3dfe1; }
+.key { flex: none; width: 0.75rem; height: 0.75rem; border-radius: 3px; background: var(--c); }
+.split .wrong, .key.wrong { background: repeating-linear-gradient(135deg, var(--c) 0 3px, #2b1a10 3px 5px); }
+.verdict { color: var(--soft); font-size: 0.875rem; text-align: right; }
+.verdict b { color: var(--ink); font-size: 1.125rem; font-weight: 750; }
+.verdict.bad, .verdict.bad b { color: var(--bad); }
+.live { gap: 1rem; }
+.live > header { margin-bottom: 0; }
+.accepted p { display: flex; justify-content: space-between; align-items: baseline; }
+.accepted strong { font-size: 1.375rem; letter-spacing: -0.02em; }
+.accepted .meter { margin: 0.375rem 0; }
+
 /* Pengguna */
 .sheet { display: grid; gap: 1rem; max-width: 30rem; margin-top: 1.25rem; padding: 1.25rem; border-radius: 1.25rem; background: var(--sheet); }
 .rule { display: grid; gap: 1rem; margin-bottom: 1rem; padding: 1.25rem; border-radius: 1.25rem; background: var(--sheet); }
@@ -420,6 +461,9 @@ fieldset.choices { min-width: 0; margin: 0; padding: 0; border: 0; }
     .card { padding: 1.375rem 1.5rem; }
     .chips { margin-inline: 0; padding-inline: 0; }
     .uploads { grid-template-columns: 1fr 1fr; }
+    .found { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; min-height: 15rem; }
+    .found .hero-text { padding-bottom: 2rem; }
+    .dots { padding: 1.5rem 1.75rem 1.5rem 0; }
     .bulk { grid-template-columns: 1fr auto; align-items: center; }
     .wide-button { width: auto; }
     .rosette { right: -8%; top: -18%; width: 34rem; }
@@ -463,6 +507,11 @@ fieldset.choices { min-width: 0; margin: 0; padding: 0; border: 0; }
     .who { justify-content: start; gap: 0.75rem; padding: 0.5rem; }
     .toasts { left: 16rem; bottom: 2rem; }
     .rule { grid-template-columns: minmax(0, 1fr) minmax(16rem, 1fr) auto; }
+    .switches { display: flex; justify-content: space-between; gap: 1rem; }
+    .compare li { grid-template-columns: 13.5rem minmax(0, 1fr) 9.5rem; align-items: center; }
+    .split { grid-column: 2; grid-row: 1; }
+    .dots { gap: 7px; }
+    .dots li { width: 11px; height: 11px; }
     .tabs { max-width: 56rem; }
     .charts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 

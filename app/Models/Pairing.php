@@ -10,7 +10,7 @@ class Pairing extends Model
 {
     protected $guarded = [];
 
-    protected $casts = ['reasons' => 'array', 'decided_at' => 'datetime', 'requested_at' => 'datetime', 'close_balance' => 'boolean'];
+    protected $casts = ['reasons' => 'array', 'decided_at' => 'datetime', 'requested_at' => 'datetime', 'close_balance' => 'boolean', 'by_model' => 'boolean'];
 
     public function transaction(): BelongsTo
     {

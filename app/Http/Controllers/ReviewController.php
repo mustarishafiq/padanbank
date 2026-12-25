@@ -42,6 +42,7 @@ class ReviewController extends Controller
             'waiting' => fn () => Pairing::where('status', 'pending')->count(),
             'large' => fn () => $filter->apply(self::tab('hijau'))->where('amount_sen', '>=', Setting::approvalLimit())->count(),
             'approval_limit' => fn () => Setting::approvalLimit(),
+            'model_rate' => AccuracyController::rate(),
             'write_off_limit' => Ledger::MAX_WRITE_OFF,
             'counts' => fn () => collect(self::TABS)->mapWithKeys(fn ($t) => [$t => [
                 'count' => $filter->apply(self::tab($t))->count(),
@@ -65,6 +66,7 @@ class ReviewController extends Controller
         return Inertia::render('Approvals', [
             'total' => fn () => ['count' => $waiting()->count(), 'sen' => (int) $waiting()->sum('amount_sen')],
             'approval_limit' => fn () => Setting::approvalLimit(),
+            'model_rate' => AccuracyController::rate(),
             'write_off_limit' => Ledger::MAX_WRITE_OFF,
             'rows' => fn () => $waiting()->with(self::WITH)
                 ->orderBy(Pairing::select('requested_at')->whereColumn('bank_transaction_id', 'bank_transactions.id')->where('status', 'pending')->limit(1))
@@ -121,7 +123,7 @@ class ReviewController extends Controller
                 'by' => $t->setAsideBy->name.', '.$t->set_aside_at->format('d/m/Y H:i'),
             ] : null,
             'pairing' => $t->pairing ? [
-                ...$t->pairing->only('id', 'band', 'score', 'reasons', 'difference_sen', 'status'),
+                ...$t->pairing->only('id', 'band', 'score', 'reasons', 'difference_sen', 'status', 'by_model'),
                 'decided' => $t->pairing->status === 'confirmed' ? $t->pairing->decider->name.', '.$t->pairing->decided_at->format('d/m/Y H:i') : null,
                 'close_balance' => $t->pairing->close_balance,
                 'request' => $t->pairing->requested_by ? [

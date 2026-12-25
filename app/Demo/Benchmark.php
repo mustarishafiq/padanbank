@@ -59,7 +59,7 @@ final class Benchmark
     }
 
     /** @return array<string, list<string>> */
-    private static function learn(DemoDataset $data): array
+    public static function learn(DemoDataset $data): array
     {
         $customer = array_column($data->invoices, 'customer', 'number');
         $aliases = [];

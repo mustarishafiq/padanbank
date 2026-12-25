@@ -16,6 +16,7 @@ export type Pairing = {
     reasons: { label: string; points: number }[];
     difference_sen: number;
     status: 'suggested' | 'pending' | 'confirmed';
+    by_model: boolean;
     close_balance: boolean;
     request: { by: string; at: string; mine: boolean } | null;
     decided: string | null;

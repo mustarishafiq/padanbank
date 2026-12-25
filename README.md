@@ -6,9 +6,9 @@
 
 ![PadanBank in use](docs/screenshots/demo.gif)
 
-**Stack:** Laravel 13, PHP 8.3, PostgreSQL 16, Inertia, React 19, TypeScript, Motion, Docker, GitHub Actions. The interface is in Malay.
+**Stack:** Laravel 13, PHP 8.3 (including the machine learning), PostgreSQL 16, Inertia, React 19, TypeScript, Motion, Docker, GitHub Actions. The interface is in Malay.
 
-[The problem](#the-problem), [Screens](#screens), [Run it](#run-it), [Scoring](#how-a-match-is-scored), [Accuracy](#accuracy), [Architecture](#architecture), [Engineering decisions](#engineering-decisions)
+[The problem](#the-problem), [Screens](#screens), [Run it](#run-it), [Scoring](#how-a-match-is-scored), [Accuracy](#accuracy), [Machine learning](#does-machine-learning-help), [Architecture](#architecture), [Engineering decisions](#engineering-decisions)
 
 ## The problem
 
@@ -155,11 +155,11 @@ php artisan queue:work     # terminal 2
 
 A match is **certain** only with 80+ points, an exact amount, no contradicting clue, and no other candidate within 10 points.
 
-This is a rule-based scorer, not machine learning. For money, each decision must be repeatable and explainable.
+These are rules, not machine learning. For money, each automatic decision must be repeatable and explainable. A small model fills some of the gaps, but it can only suggest.
 
 ## Accuracy
 
-`php artisan padan:benchmark` measures the engine on generated data with known answers: 3,866 payments from random seeds that were not used to choose the weights.
+`php artisan padan:benchmark` measures the rules on generated data with known answers: 3,866 payments from random seeds that were not used to choose the weights.
 
 | | Certain | Certain and correct | Needs review | Suggestion correct | No match |
 |---|---|---|---|---|---|
@@ -167,6 +167,42 @@ This is a rule-based scorer, not machine learning. For money, each decision must
 | After one month of confirmations | 60.6% | 100% | 21.6% | 93.5% | 17.8% |
 
 **Read this with care.** The data is synthetic and I wrote its generator, so real statements will behave differently. It includes truncated names, typos, short and split payments, duplicate payments and wrong invoice numbers. The second row assumes every first-month confirmation was right.
+
+## Does machine learning help?
+
+A little, and not where I expected. I trained two small models, written in plain PHP, on the same candidates and facts the rules use: a logistic regression and 80 gradient-boosted decision trees.
+
+![Accuracy page](docs/screenshots/accuracy.png)
+
+**For automatic confirmation: no.** 3,866 test payments, first month:
+
+| | Confirmed automatically | Of those, wrong |
+|---|---|---|
+| Rules, as shipped | 1,402 | 0 |
+| Rules, threshold tuned like the models | 2,412 | 0 |
+| Decision trees alone | 2,422 | 1 |
+| Logistic regression alone | 2,344 | 1 |
+
+Against the shipped rules, the trees look like a huge win. Against rules tuned on the same data, the win disappears. The shipped threshold stays strict because real statements will be messier than my generator.
+
+**When the world changes, a model can be confidently wrong.** In a second test every customer pays the same fee each time, which neither model saw in training. Logistic regression confirmed 384 wrong payments. The rules made 6 mistakes.
+
+**For finding what the rules miss: yes.** So that is the only job the model has. It looks at payments the rules left empty:
+
+| Test data (first month) | Extra correct suggestions | Extra wrong |
+|---|---|---|
+| Similar to training | 258 | 19 |
+| Three times the typos, cut-off names and duplicates | 280 | 18 |
+| Same fee every time | 2 | 0 |
+
+- Every model suggestion needs a person. A database constraint stops one from ever being marked certain.
+- The logistic model never reached the required 90% on validation data, so it was rejected.
+- The model's own confidence runs high: it said 95% where 89% were right. The screen shows the measured rate instead.
+- The app counts how often people accept its suggestions, next to the same count for the rules.
+
+![A model suggestion](docs/screenshots/model-suggestion.png)
+
+**How the comparison was kept fair.** Training, choosing thresholds and testing use separate seeds. Nothing was chosen after seeing test results. The tuned-rules row was added after the first test run, to give the rules the same chance. The strongest inputs are gaps between rule scores, so the model builds on the rules and does not replace them. `php artisan padan:train` repeats the whole experiment in about a minute and gives the same model on the same machine.
 
 ## Architecture
 
@@ -177,6 +213,8 @@ flowchart LR
     R --> DB[(PostgreSQL)]
     DB --> E[MatchingEngine<br/>pure PHP]
     E --> S[Suggestions]
+    E -.->|payments with no match| M[Decision trees<br/>suggest only]
+    M -.-> S
     S --> DB
     DB --> UI[React screens]
     UI -->|confirm, reject, undo| L[Ledger<br/>locks and audit log]
@@ -208,6 +246,7 @@ flowchart LR
 | `app/Actions/Ledger.php` | Confirm, approve, reject, undo, manual match |
 | `app/Actions/Team.php` | People, roles and the approval limit |
 | `app/Actions/RefreshSuggestions.php` | Runs the engine and replaces old suggestions |
+| `app/Learning`, `resources/model` | Models, the experiment, and its saved results |
 | `app/Import`, `app/Jobs` | CSV reading and background processing |
 | `app/Demo` | Data generator and benchmark |
 | `app/Http/Controllers/DashboardController.php` | Dashboard figures, summed in PostgreSQL |
@@ -219,14 +258,16 @@ flowchart LR
 ```sh
 php artisan test
 php artisan padan:benchmark
+php artisan padan:train      # optional, rewrites resources/model
 ```
 
-63 tests cover matching rules, CSV parsing, money handling, part payments, small write-offs, set-aside payments, approvals, roles, search, undo, stale decisions, dashboard sums and Excel formula injection. One test fails the build if accuracy drops. CI also runs type checks, the frontend build and code style.
+72 tests cover matching rules, CSV parsing, money handling, part payments, small write-offs, set-aside payments, approvals, roles, model suggestions, search, undo, stale decisions, dashboard sums and Excel formula injection. Tests fail the build if the rules or the model lose accuracy. CI also runs type checks, the frontend build and code style.
 
 Two users claiming the same invoices at the same moment was checked by hand against a running server: 8 rounds, one winner each time, no double payment. The same was done with one person confirming a payment while another set it aside. That check is not part of CI.
 
 ## Known limits
 
+- The model learned from invented data. Its suggestions on real statements may be worse, so watch the acceptance rate.
 - Approval stops mistakes and simple fraud, not a dishonest admin. An admin can raise the limit or create a second account. Both are written to the history.
 - A customer paying in several transfers just under the limit is not flagged.
 - CSV only, and one company per installation.
@@ -236,7 +277,7 @@ Two users claiming the same invoices at the same moment was checked by hand agai
 ## Next
 
 - Read Excel files and specific bank formats.
-- Try a small machine learning model, and keep it only if it beats the rules on the same benchmark.
+- Retrain the model on real decisions once there are enough of them.
 
 ## License
 

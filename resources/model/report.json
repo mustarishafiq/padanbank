@@ -1,0 +1,377 @@
+{
+    "floor": 0.6,
+    "certain": {
+        "longgar": 1,
+        "logistik": 92,
+        "pokok": 97
+    },
+    "examples": 17450,
+    "trees": 80,
+    "importance": {
+        "lead_txn": 14.7,
+        "lead_bill": 14.03,
+        "over": 2.5,
+        "days": 1.15,
+        "early": 1.09,
+        "exact": 1.06,
+        "several": 1.05,
+        "name": 1.03,
+        "ref_other": 1.02,
+        "choices": 1.02,
+        "ref_full": 1.0,
+        "ref_loose": 1.0,
+        "close": 1.0,
+        "short": 1.0,
+        "remembered": 1.0
+    },
+    "results": {
+        "biasa": {
+            "baru": {
+                "peraturan": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 1402,
+                    "auto_wrong": 0,
+                    "review_right": 1306,
+                    "review_wrong": 52,
+                    "none": 1106,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "gabungan": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 1402,
+                    "auto_wrong": 0,
+                    "review_right": 1564,
+                    "review_wrong": 71,
+                    "none": 829,
+                    "added_right": 258,
+                    "added_wrong": 19
+                },
+                "longgar": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 2412,
+                    "auto_wrong": 0,
+                    "review_right": 296,
+                    "review_wrong": 52,
+                    "none": 1106,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "pokok": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 2421,
+                    "auto_wrong": 1,
+                    "review_right": 574,
+                    "review_wrong": 50,
+                    "none": 820,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "logistik": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 2343,
+                    "auto_wrong": 1,
+                    "review_right": 650,
+                    "review_wrong": 40,
+                    "none": 832,
+                    "added_right": 0,
+                    "added_wrong": 0
+                }
+            },
+            "ingat": {
+                "peraturan": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 2341,
+                    "auto_wrong": 0,
+                    "review_right": 781,
+                    "review_wrong": 54,
+                    "none": 690,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "gabungan": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 2341,
+                    "auto_wrong": 0,
+                    "review_right": 836,
+                    "review_wrong": 68,
+                    "none": 621,
+                    "added_right": 55,
+                    "added_wrong": 14
+                },
+                "longgar": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 2643,
+                    "auto_wrong": 0,
+                    "review_right": 479,
+                    "review_wrong": 54,
+                    "none": 690,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "pokok": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 2795,
+                    "auto_wrong": 1,
+                    "review_right": 382,
+                    "review_wrong": 41,
+                    "none": 647,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "logistik": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 2728,
+                    "auto_wrong": 1,
+                    "review_right": 445,
+                    "review_wrong": 21,
+                    "none": 671,
+                    "added_right": 0,
+                    "added_wrong": 0
+                }
+            }
+        },
+        "kotor": {
+            "baru": {
+                "peraturan": {
+                    "total": 4147,
+                    "payable": 3422,
+                    "auto_right": 1144,
+                    "auto_wrong": 0,
+                    "review_right": 1533,
+                    "review_wrong": 95,
+                    "none": 1375,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "gabungan": {
+                    "total": 4147,
+                    "payable": 3422,
+                    "auto_right": 1144,
+                    "auto_wrong": 0,
+                    "review_right": 1813,
+                    "review_wrong": 113,
+                    "none": 1077,
+                    "added_right": 280,
+                    "added_wrong": 18
+                },
+                "longgar": {
+                    "total": 4147,
+                    "payable": 3422,
+                    "auto_right": 2169,
+                    "auto_wrong": 0,
+                    "review_right": 508,
+                    "review_wrong": 95,
+                    "none": 1375,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "pokok": {
+                    "total": 4147,
+                    "payable": 3422,
+                    "auto_right": 2170,
+                    "auto_wrong": 0,
+                    "review_right": 763,
+                    "review_wrong": 89,
+                    "none": 1125,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "logistik": {
+                    "total": 4147,
+                    "payable": 3422,
+                    "auto_right": 2061,
+                    "auto_wrong": 0,
+                    "review_right": 869,
+                    "review_wrong": 35,
+                    "none": 1182,
+                    "added_right": 0,
+                    "added_wrong": 0
+                }
+            },
+            "ingat": {
+                "peraturan": {
+                    "total": 4147,
+                    "payable": 3422,
+                    "auto_right": 1954,
+                    "auto_wrong": 0,
+                    "review_right": 1082,
+                    "review_wrong": 84,
+                    "none": 1027,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "gabungan": {
+                    "total": 4147,
+                    "payable": 3422,
+                    "auto_right": 1954,
+                    "auto_wrong": 0,
+                    "review_right": 1205,
+                    "review_wrong": 97,
+                    "none": 891,
+                    "added_right": 123,
+                    "added_wrong": 13
+                },
+                "longgar": {
+                    "total": 4147,
+                    "payable": 3422,
+                    "auto_right": 2367,
+                    "auto_wrong": 0,
+                    "review_right": 669,
+                    "review_wrong": 84,
+                    "none": 1027,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "pokok": {
+                    "total": 4147,
+                    "payable": 3422,
+                    "auto_right": 2459,
+                    "auto_wrong": 0,
+                    "review_right": 670,
+                    "review_wrong": 78,
+                    "none": 940,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "logistik": {
+                    "total": 4147,
+                    "payable": 3422,
+                    "auto_right": 2386,
+                    "auto_wrong": 0,
+                    "review_right": 738,
+                    "review_wrong": 22,
+                    "none": 1001,
+                    "added_right": 0,
+                    "added_wrong": 0
+                }
+            }
+        },
+        "yuran": {
+            "baru": {
+                "peraturan": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 1397,
+                    "auto_wrong": 6,
+                    "review_right": 930,
+                    "review_wrong": 448,
+                    "none": 1085,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "gabungan": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 1397,
+                    "auto_wrong": 6,
+                    "review_right": 932,
+                    "review_wrong": 448,
+                    "none": 1083,
+                    "added_right": 2,
+                    "added_wrong": 0
+                },
+                "longgar": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 1619,
+                    "auto_wrong": 6,
+                    "review_right": 708,
+                    "review_wrong": 448,
+                    "none": 1085,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "pokok": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 1578,
+                    "auto_wrong": 6,
+                    "review_right": 389,
+                    "review_wrong": 135,
+                    "none": 1758,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "logistik": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 2034,
+                    "auto_wrong": 384,
+                    "review_right": 299,
+                    "review_wrong": 473,
+                    "none": 676,
+                    "added_right": 0,
+                    "added_wrong": 0
+                }
+            },
+            "ingat": {
+                "peraturan": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 1429,
+                    "auto_wrong": 1,
+                    "review_right": 1158,
+                    "review_wrong": 611,
+                    "none": 667,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "gabungan": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 1429,
+                    "auto_wrong": 1,
+                    "review_right": 1160,
+                    "review_wrong": 611,
+                    "none": 665,
+                    "added_right": 2,
+                    "added_wrong": 0
+                },
+                "longgar": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 1477,
+                    "auto_wrong": 1,
+                    "review_right": 1110,
+                    "review_wrong": 611,
+                    "none": 667,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "pokok": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 763,
+                    "auto_wrong": 0,
+                    "review_right": 1260,
+                    "review_wrong": 105,
+                    "none": 1738,
+                    "added_right": 0,
+                    "added_wrong": 0
+                },
+                "logistik": {
+                    "total": 3866,
+                    "payable": 3366,
+                    "auto_right": 1554,
+                    "auto_wrong": 208,
+                    "review_right": 943,
+                    "review_wrong": 493,
+                    "none": 668,
+                    "added_right": 0,
+                    "added_wrong": 0
+                }
+            }
+        }
+    }
+}

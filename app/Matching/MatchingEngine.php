@@ -15,7 +15,8 @@ use App\Support\Money;
  */
 final class MatchingEngine
 {
-    public function __construct(private readonly Weights $w = new Weights) {}
+    /** $judge ialah model pilihan. Ia hanya mengisi tempat yang peraturan tak jumpa apa-apa, dan tak pernah memberi "pasti". */
+    public function __construct(private readonly Weights $w = new Weights, private readonly ?Judge $judge = null) {}
 
     /**
      * @param  list<Txn>  $txns
@@ -27,6 +28,61 @@ final class MatchingEngine
      * @return array<int, Proposal> ikut id transaksi
      */
     public function match(array $txns, array $bills, array $aliases = [], array $rejected = [], array $settled = [], ?callable $progress = null): array
+    {
+        $candidates = $this->candidates($txns, $bills, $aliases, $rejected, $settled, $progress, all: $this->judge !== null);
+        $result = $this->assign(array_values(array_filter($candidates, fn ($c) => $c['score'] >= $this->w->yellow)));
+
+        return $this->judge ? $result + $this->fillGaps($candidates, $result) : $result;
+    }
+
+    /**
+     * Pandangan kedua: untuk bayaran yang masih tiada cadangan, tanya model. Semuanya perlu disemak manusia.
+     *
+     * @param  array<int, Proposal>  $result
+     * @return array<int, Proposal>
+     */
+    private function fillGaps(array $candidates, array $result): array
+    {
+        $taken = array_fill_keys(array_merge([], ...array_map(fn (Proposal $p) => $p->billIds, array_values($result))), true);
+        $left = [];
+        foreach (self::addRivals($candidates) as $c) {
+            if (! isset($result[$c['txn']]) && array_intersect_key(array_flip($c['bills']), $taken) === []) {
+                $chance = $this->judge->probability($c['facts']);
+                if ($chance >= $this->w->modelFloor) {
+                    $left[] = [...$c, 'score' => $chance * 100];
+                }
+            }
+        }
+
+        return array_map(fn (Proposal $p) => new Proposal($p->txnId, $p->billIds, min(99, $p->score), Band::Review, self::explain($p, $left), $p->differenceSen, byModel: true), $this->assign($left));
+    }
+
+    /** Fakta di sebalik cadangan model. Tiada markah, sebab model tak menambah markah satu demi satu. */
+    private static function explain(Proposal $p, array $candidates): array
+    {
+        foreach ($candidates as $c) {
+            if ($c['txn'] === $p->txnId && $c['bills'] === $p->billIds) {
+                $labels = array_column($c['reasons'], 'label');
+                if ($c['facts']['name'] < 0.6) {
+                    $labels[] = $c['facts']['name'] > 0 ? 'Nama hanya '.(int) round($c['facts']['name'] * 100).'% serupa' : 'Nama pembayar tak dikenali';
+                }
+                if ($c['facts']['choices'] == 0) {
+                    $labels[] = 'Tiada invois lain yang sesuai dengan bayaran ini';
+                }
+
+                return array_map(fn ($label) => ['label' => $label, 'points' => 0], $labels);
+            }
+        }
+
+        return [];
+    }
+
+    /**
+     * Calon dengan markah peraturan dan fakta mentahnya. Yang bawah had kuning dibuang, kecuali $all.
+     *
+     * @return list<array{txn: int, bills: list<int>, score: int, reasons: list<array{label: string, points: int}>, diff: int, conflict: bool, facts: array<string, float>}>
+     */
+    public function candidates(array $txns, array $bills, array $aliases = [], array $rejected = [], array $settled = [], ?callable $progress = null, bool $all = false): array
     {
         $byId = $byAmount = $byCustomer = [];
         foreach ($bills as $bill) {
@@ -46,7 +102,7 @@ final class MatchingEngine
 
         $candidates = [];
         foreach ($txns as $n => $txn) {
-            foreach ($this->candidatesFor($txn, $byId, $byAmount, $byCustomer, $customerKeys, $index, $settledIndex, $aliases) as $candidate) {
+            foreach ($this->candidatesFor($txn, $byId, $byAmount, $byCustomer, $customerKeys, $index, $settledIndex, $aliases, $all) as $candidate) {
                 if (! in_array(implode(',', $candidate['bills']), $rejected[$txn->id] ?? [], true)) {
                     $candidates[] = $candidate;
                 }
@@ -54,11 +110,36 @@ final class MatchingEngine
             $progress && $progress($n + 1);
         }
 
-        return $this->assign($candidates);
+        return $candidates;
     }
 
-    /** @return list<array{txn: int, bills: list<int>, score: int, reasons: list<array{label: string, points: int}>, diff: int, conflict: bool}> */
-    private function candidatesFor(Txn $txn, array $byId, array $byAmount, array $byCustomer, array $customerKeys, ReferenceIndex $index, ReferenceIndex $settled, array $aliases): array
+    /** Bandingkan setiap calon dengan pesaing terkuatnya: bagi bayaran yang sama, dan bagi invois yang sama. */
+    public static function addRivals(array $candidates): array
+    {
+        $perTxn = $perBill = [];
+        foreach ($candidates as $i => $c) {
+            $perTxn[$c['txn']][$i] = $c['score'];
+            foreach ($c['bills'] as $id) {
+                if (! isset($perBill[$id][$c['txn']]) || $perBill[$id][$c['txn']] < $c['score']) {
+                    $perBill[$id][$c['txn']] = $c['score'];
+                }
+            }
+        }
+        foreach ($candidates as $i => $c) {
+            $own = array_diff_key($perTxn[$c['txn']], [$i => 1]);
+            $other = 0;
+            foreach ($c['bills'] as $id) {
+                $other = max([$other, ...array_values(array_diff_key($perBill[$id], [$c['txn'] => 1]))]);
+            }
+            $candidates[$i]['facts']['lead_txn'] = ($c['score'] - ($own ? max($own) : 0)) / 100;
+            $candidates[$i]['facts']['lead_bill'] = ($c['score'] - $other) / 100;
+            $candidates[$i]['facts']['choices'] = log(count($own) + 1);
+        }
+
+        return $candidates;
+    }
+
+    private function candidatesFor(Txn $txn, array $byId, array $byAmount, array $byCustomer, array $customerKeys, ReferenceIndex $index, ReferenceIndex $settled, array $aliases, bool $all): array
     {
         $refs = $index->find($txn->description);
         $refs['settled'] = $settled->find($txn->description)['full'] !== [];
@@ -105,7 +186,7 @@ final class MatchingEngine
         $out = [];
         foreach ($sets as $ids) {
             $scored = $this->score($txn, array_map(fn ($id) => $byId[$id], $ids), $refs, $similar, $known);
-            if ($scored['score'] >= $this->w->yellow) {
+            if ($all || $scored['score'] >= $this->w->yellow) {
                 $out[] = $scored;
             }
         }
@@ -168,13 +249,30 @@ final class MatchingEngine
             $reasons[] = ['label' => $days === 0 ? 'Dibayar pada hari invois dikeluarkan' : "Dibayar {$days} hari selepas invois", 'points' => $points];
         }
 
+        $names = array_map(fn ($k) => $similar[$k], $keys);
+        $remembered = array_diff($keys, $known) === [];
+        $facts = [
+            'ref_full' => (float) (array_diff($ids, $refs['full']) === []),
+            'ref_loose' => (float) (array_diff($ids, $refs['full']) !== [] && array_diff($ids, [...$refs['full'], ...$refs['loose']]) === []),
+            'ref_other' => (float) (array_diff([...$refs['full'], ...$refs['loose']], $ids) !== []),
+            'exact' => (float) ($diff === 0),
+            'close' => (float) ($diff !== 0 && abs($diff) <= $w->closeSen),
+            'short' => $diff < 0 ? min(1, -$diff / $total) : 0.0,
+            'over' => $diff > 0 ? min(1, $diff / $total) : 0.0,
+            'name' => $remembered ? 1.0 : min($names),
+            'remembered' => (float) $remembered,
+            'days' => max(0, min(90, $days)) / 30,
+            'early' => (float) ($days < 0),
+            'several' => (float) (count($ids) - 1),
+        ];
+
         $score = max(0, min(100, array_sum(array_column($reasons, 'points'))));
 
-        return ['txn' => $txn->id, 'bills' => $ids, 'score' => $score, 'reasons' => $reasons, 'diff' => $diff, 'conflict' => $conflict];
+        return ['txn' => $txn->id, 'bills' => $ids, 'score' => $score, 'reasons' => $reasons, 'diff' => $diff, 'conflict' => $conflict, 'facts' => $facts];
     }
 
-    /** @return array<int, Proposal> */
-    private function assign(array $candidates): array
+    /** Agih dari markah tertinggi. @return array<int, Proposal> */
+    public function assign(array $candidates): array
     {
         // Susunan penuh supaya hasil tetap sama setiap kali.
         usort($candidates, fn ($a, $b) => [$b['score'], abs($a['diff']), $a['txn'], $a['bills']] <=> [$a['score'], abs($b['diff']), $b['txn'], $b['bills']]);
@@ -213,7 +311,7 @@ final class MatchingEngine
             // Hijau hanya kalau jumlah tepat, tiada percanggahan, dan tiada saingan rapat.
             $green = $c['score'] >= $this->w->green && $c['diff'] === 0 && ! $c['conflict'] && ! $unclear;
 
-            $result[$c['txn']] = new Proposal($c['txn'], $c['bills'], $c['score'], $green ? Band::Certain : Band::Review, $reasons, $c['diff']);
+            $result[$c['txn']] = new Proposal($c['txn'], $c['bills'], (int) floor($c['score']), $green ? Band::Certain : Band::Review, $reasons, $c['diff']);
             foreach ($c['bills'] as $id) {
                 $taken[$id] = true;
             }

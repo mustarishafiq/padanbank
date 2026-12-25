@@ -72,12 +72,14 @@ class PadanBankTest extends TestCase
     {
         $this->invoices('INV-1001,Kedai Maju Enterprise,01/10/2026,500.00', 'INV-1002,Kedai Maju Enterprise,01/10/2026,730.00');
         $this->bank('05/10/2026,IBG SITI ROSNAH INV1001,500.00', '09/10/2026,IBG SITI ROSNAH,730.00');
-        $this->assertSame(1, Pairing::count());
+        // Bayaran kedua tiada petunjuk nama, jadi hanya model yang berani mencadang.
+        $this->assertSame([[false, 'hijau'], [true, 'kuning']], Pairing::orderBy('bank_transaction_id')->get()->map(fn ($p) => [$p->by_model, $p->band])->all());
 
-        $this->post('/padanan/'.Pairing::first()->id.'/sahkan')->assertSessionHas('notice');
+        $this->post('/padanan/'.Pairing::where('by_model', false)->sole()->id.'/sahkan')->assertSessionHas('notice');
 
         $this->assertSame(0, Invoice::firstWhere('number', 'INV-1001')->balanceSen());
-        $this->assertSame('hijau', Pairing::where('status', 'suggested')->sole()->band);
+        $next = Pairing::where('status', 'suggested')->sole();
+        $this->assertSame([false, 'hijau'], [$next->by_model, $next->band]);
         $this->assertStringContainsString('INV-1001', AuditLog::sole()->summary);
     }
 

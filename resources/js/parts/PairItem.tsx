@@ -28,7 +28,7 @@ export default function PairItem({ row, onOpen }: { row: Row; onOpen: () => void
                     <p className="title">{row.description}</p>
                     <p className="meta"><span>{row.date}</span><b>{rm(row.amount_sen)}</b></p>
                 </div>
-                <Ring score={p?.score ?? (state === 'sah' ? 100 : null)} state={busy ? (large && state !== 'tunggu' ? 'tunggu' : 'sah') : state} />
+                <Ring score={p?.score ?? (state === 'sah' ? 100 : null)} state={busy ? (large && state !== 'tunggu' ? 'tunggu' : 'sah') : state} model={p?.by_model} />
                 <div className="to">
                     {row.aside ? (
                         <>
@@ -42,6 +42,7 @@ export default function PairItem({ row, onOpen }: { row: Row; onOpen: () => void
                                 <span>{p.invoices.map((i) => i.number).join(', ')}</span>
                                 {p.difference_sen !== 0 && <b className="diff">{p.difference_sen < 0 ? 'Kurang' : 'Lebih'} {rm(Math.abs(p.difference_sen))}</b>}
                             </p>
+                            {p.by_model && p.status === 'suggested' && <p className="by-model">Cadangan model</p>}
                             {p.status === 'pending' && <p className="asked">{p.request!.mine ? 'Kau memohon' : `Dimohon ${p.request!.by}`}, {p.request!.at}</p>}
                         </>
                     ) : <p className="meta">Belum jumpa invois yang serupa</p>}

@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AccuracyController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\LedgerController;
@@ -21,6 +22,7 @@ Route::middleware(['auth', CheckAccount::class])->group(function () {
     Route::get('/semakan', [ReviewController::class, 'index']);
     Route::get('/invois-terbuka', [ReviewController::class, 'openInvoices']);
     Route::get('/kelulusan', [ReviewController::class, 'approvals']);
+    Route::get('/ketepatan', AccuracyController::class);
     Route::get('/kamus-nama', [ReviewController::class, 'aliases']);
     Route::get('/sejarah', [ReviewController::class, 'history']);
     Route::get('/export', [ReviewController::class, 'export']);

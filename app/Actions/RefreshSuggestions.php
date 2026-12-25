@@ -55,7 +55,7 @@ final class RefreshSuggestions
             Pairing::whereKey($old->except($keys)->pluck('id'))->delete();
 
             foreach ($fresh as $i => $p) {
-                $now = ['band' => $p->band->value, 'score' => $p->score, 'reasons' => $p->reasons];
+                $now = ['band' => $p->band->value, 'score' => $p->score, 'reasons' => $p->reasons, 'by_model' => $p->byModel];
                 if ($same = $old->get($keys[$i])) {
                     $same->update($now);
 
