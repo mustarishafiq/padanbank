@@ -13,9 +13,9 @@ import SetAside from './SetAside';
 
 export default function PairModal({ row, onClose }: { row: Row; onClose: () => void }) {
     const state = stateOf(row);
-    const { write_off_limit: limit, approval_limit, model_rate, user } = usePage<Shared & { write_off_limit: number; approval_limit: number; model_rate: number }>().props;
-    const large = row.amount_sen >= approval_limit;
-    const allowed = !large || user!.can_approve; // setting aside and undoing
+    const { write_off_limit: limit, approval_limit, split_rule, model_rate, user } = usePage<Shared & { write_off_limit: number; approval_limit: number; split_rule: boolean; model_rate: number }>().props;
+    const second = row.needs_second;
+    const allowed = !second || user!.can_approve; // setting aside and undoing
     const [view, setView] = useState<'main' | 'pick' | 'aside' | 'back'>('main');
     const [moved, setMoved] = useState(false);
     const [close, setClose] = useState(false);
@@ -45,7 +45,7 @@ export default function PairModal({ row, onClose }: { row: Row; onClose: () => v
         );
     }
     if (view === 'pick' || !p) {
-        return <InvoicePicker row={row} limit={limit} still={moved} onClose={onClose} onBack={p ? () => go('main') : undefined} onAside={allowed ? () => go('aside') : undefined} large={large} />;
+        return <InvoicePicker row={row} limit={limit} still={moved} onClose={onClose} onBack={p ? () => go('main') : undefined} onAside={allowed ? () => go('aside') : undefined} />;
     }
 
     const small = (sen: number) => sen > 0 && sen <= limit;
@@ -76,12 +76,12 @@ export default function PairModal({ row, onClose }: { row: Row; onClose: () => v
                 <>
                     <button className="danger" disabled={busy} onClick={() => act('reject')}>Reject</button>
                     <button disabled={busy} onClick={() => go('pick')}>Choose another</button>
-                    <button className="primary" disabled={busy} onClick={() => act('confirm', { close_balance: close })}>{large ? 'Request approval' : 'Confirm'}</button>
+                    <button className="primary" disabled={busy} onClick={() => act('confirm', { close_balance: close })}>{second ? 'Request approval' : 'Confirm'}</button>
                 </>
             )}
         >
             {row.returned && p.status === 'suggested' && <p className="callout">{row.returned.by} sent back an earlier request: {row.returned.note}</p>}
-            {row.split && <p className="callout">Possible split payment. This payer sent {rm(row.split.sen)} in {plural(row.split.days, 'day')}, each part under {rm(approval_limit)}. See Approvals.</p>}
+            {row.split && <p className="callout">Possible split payment. This payer sent {rm(row.split.sen)} in {plural(row.split.days, 'day')}, each part under {rm(approval_limit)}. {split_rule ? 'Each part needs a second person until a supervisor checks them all under Approvals.' : 'See Approvals.'}</p>}
             {p.request && (
                 <ol className="steps">
                     <li><span className="badge confirmed"><Icon name="check" size={18} /></span><p><b>{p.request.by} requested</b><small>{p.request.at}</small></p></li>
@@ -139,7 +139,7 @@ export default function PairModal({ row, onClose }: { row: Row; onClose: () => v
                     </li>
                 ))}
             </ul>
-            {p.status === 'suggested' && large && <p className="hint">Payments of {rm(approval_limit)} or more must be approved by someone else.</p>}
+            {p.status === 'suggested' && second && !row.split && <p className="hint">{row.amount_sen >= approval_limit ? `Payments of ${rm(approval_limit)} or more must be approved by someone else.` : 'You checked the split payment this belongs to, so someone else must approve it.'}</p>}
             {p.status === 'suggested' && allowed && <button className="text aside-link" onClick={() => go('aside')}><Icon name="aside" size={20} />Not for an invoice</button>}
             {p.decided && !p.request && <p className="by">Confirmed by {p.decided}</p>}
         </Modal>

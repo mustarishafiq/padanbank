@@ -10,7 +10,7 @@ class Company extends Model
 {
     protected $guarded = [];
 
-    protected $casts = ['approval_limit_sen' => 'integer'];
+    protected $casts = ['approval_limit_sen' => 'integer', 'split_needs_approval' => 'boolean', 'split_days' => 'integer', 'split_near_percent' => 'integer', 'write_off_limit_sen' => 'integer', 'set_aside_reasons' => 'array'];
 
     public function memberships(): HasMany
     {

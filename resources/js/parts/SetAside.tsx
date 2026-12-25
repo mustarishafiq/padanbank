@@ -1,11 +1,11 @@
 import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import { rm } from '../money';
-import type { Reason, Row } from '../types';
+import type { Row } from '../types';
 import Modal from './Modal';
 
 export default function SetAside({ row, onClose, onBack }: { row: Row; onClose: () => void; onBack: () => void }) {
-    const { reasons, errors } = usePage<{ reasons: Reason[] }>().props;
+    const { reasons, errors } = usePage<{ reasons: string[] }>().props;
     const [reason, setReason] = useState('');
     const [note, setNote] = useState('');
     const [busy, setBusy] = useState(false);
@@ -26,9 +26,9 @@ export default function SetAside({ row, onClose, onBack }: { row: Row; onClose: 
             <fieldset className="choices">
                 <legend>What is this money for?</legend>
                 {reasons.map((r) => (
-                    <label key={r.key}>
-                        <input type="radio" name="reason" value={r.key} checked={reason === r.key} onChange={() => setReason(r.key)} />
-                        <b>{r.label}</b>
+                    <label key={r}>
+                        <input type="radio" name="reason" value={r} checked={reason === r} onChange={() => setReason(r)} />
+                        <b>{r}</b>
                     </label>
                 ))}
             </fieldset>

@@ -5,12 +5,13 @@ namespace App\Matching;
 /**
  * Finds payments that may be one large payment, split to stay under the approval limit.
  *
- * A group is one payer, within 7 days, where every payment is under the limit but the total reaches it.
+ * A group is one payer, within a few days, where every payment is under the limit but the total reaches it.
  * That alone is common in honest trade, so a group also needs a sign: two payments just under the limit,
  * or enough money for one invoice to reach the limit.
  */
 final class SplitFinder
 {
+    /** The defaults. Each company can choose its own. */
     public const DAYS = 7;
 
     /** "Just under" means at least this share of the limit, in percent. */
@@ -20,7 +21,7 @@ final class SplitFinder
      * @param  list<array{id: int, date: string, sen: int, who: list<string>, invoices: list<int>}>  $payments  who: every identity this payment may belong to
      * @return list<array{who: string, ids: list<int>, sen: int, first: string, last: string, reason: string}>
      */
-    public static function find(array $payments, int $limitSen): array
+    public static function find(array $payments, int $limitSen, int $days = self::DAYS, int $near = self::NEAR): array
     {
         $byPayer = [];
         foreach ($payments as $p) {
@@ -35,12 +36,12 @@ final class SplitFinder
         foreach ($byPayer as $who => $list) {
             usort($list, fn ($a, $b) => [$a['date'], $a['id']] <=> [$b['date'], $b['id']]);
             for ($i = 0; $i < count($list);) {
-                $end = date('Y-m-d', strtotime($list[$i]['date'].' UTC +'.(self::DAYS - 1).' days'));
+                $end = date('Y-m-d', strtotime($list[$i]['date'].' UTC +'.($days - 1).' days'));
                 $group = [];
                 for ($j = $i; $j < count($list) && $list[$j]['date'] <= $end; $j++) {
                     $group[] = $list[$j];
                 }
-                $reason = self::reason($group, $limitSen);
+                $reason = self::reason($group, $limitSen, $near);
                 if ($reason === null) {
                     $i++;
 
@@ -66,9 +67,9 @@ final class SplitFinder
         return $kept;
     }
 
-    private static function reason(array $group, int $limitSen): ?string
+    private static function reason(array $group, int $limitSen, int $near): ?string
     {
-        if (count(array_filter($group, fn ($p) => $limitSen * self::NEAR <= $p['sen'] * 100)) >= 2) {
+        if (count(array_filter($group, fn ($p) => $limitSen * $near <= $p['sen'] * 100)) >= 2) {
             return 'near';
         }
         $perInvoice = $times = [];

@@ -184,13 +184,13 @@ class PadanBankTest extends TestCase
         $this->bank('05/10/2026,IBG INV1001,500.00');
         $txn = BankTransaction::oldest('id')->first();
         $this->post("/payments/{$txn->id}/set-aside", ['reason' => 'unknown'])->assertSessionHasErrors('reason');
-        $this->post("/payments/{$txn->id}/set-aside", ['reason' => 'transfer', 'note' => 'From savings account'])->assertSessionHas('notice');
+        $this->post("/payments/{$txn->id}/set-aside", ['reason' => 'Transfer between own accounts', 'note' => 'From savings account'])->assertSessionHas('notice');
 
         $this->assertSame(0, Pairing::count());
         $this->get('/review?tab=aside')->assertInertia(fn ($p) => $p->where('counts.aside.count', 1)->where('counts.unmatched.count', 0)->where('rows.data.0.aside.note', 'From savings account'));
         $this->get('/')->assertInertia(fn ($p) => $p->where('aside.sen', 50000)->where('flow.unmatched.sen', 0));
         $this->from('/')->post("/payments/{$txn->id}/match", ['invoices' => [Invoice::oldest('id')->first()->id]])->assertSessionHas('problem');
-        $this->from('/')->post("/payments/{$txn->id}/set-aside", ['reason' => 'other'])->assertSessionHas('problem');
+        $this->from('/')->post("/payments/{$txn->id}/set-aside", ['reason' => 'Other'])->assertSessionHas('problem');
 
         $this->post("/payments/{$txn->id}/restore")->assertSessionHas('notice');
         $this->assertSame('certain', Pairing::sole()->band);
@@ -201,7 +201,7 @@ class PadanBankTest extends TestCase
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG INV1001,500.00');
         $this->post('/matches/'.Pairing::oldest('id')->first()->id.'/confirm');
-        $this->from('/')->post('/payments/'.BankTransaction::oldest('id')->first()->id.'/set-aside', ['reason' => 'other'])->assertSessionHas('problem');
+        $this->from('/')->post('/payments/'.BankTransaction::oldest('id')->first()->id.'/set-aside', ['reason' => 'Other'])->assertSessionHas('problem');
         $this->assertNull(BankTransaction::oldest('id')->first()->set_aside_at);
     }
 

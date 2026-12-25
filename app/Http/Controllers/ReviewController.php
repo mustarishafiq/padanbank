@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Actions\Ledger;
 use App\Export\ReconciliationWorkbook;
 use App\Models\AuditLog;
 use App\Models\BankTransaction;
@@ -14,7 +13,6 @@ use App\Models\PayerAlias;
 use App\Models\SplitAlert;
 use App\Models\User;
 use App\Support\PaymentFilter;
-use App\Support\SetAsideReason;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -33,20 +31,22 @@ class ReviewController extends Controller
         $tab = in_array($request->query('tab'), self::TABS, true) ? $request->query('tab') : 'review';
 
         $filter = PaymentFilter::from($request);
+        $company = Company::current();
         $sort = $request->query('sort') === 'amount' ? 'amount' : 'date';
 
         return Inertia::render('Review', [
             'tab' => $tab,
             'filter' => ['q' => $filter->search, 'month' => $filter->month ?? '', 'sort' => $sort],
             'months' => fn () => BankTransaction::selectRaw("DISTINCT to_char(date, 'YYYY-MM') AS month")->orderBy('month')->pluck('month'),
-            'reasons' => fn () => array_map(fn ($r) => ['key' => $r->value, 'label' => $r->label()], SetAsideReason::cases()),
+            'reasons' => fn () => $company->set_aside_reasons,
             'waiting' => fn () => Pairing::where('status', 'pending')->count(),
-            'large' => fn () => $filter->apply(self::tab('certain'))->where('amount_sen', '>=', Company::approvalLimit())->count(),
-            'splits' => fn () => SplitAlert::open()->count(),
-            'in_split' => fn () => $filter->apply(self::tab('certain'))->whereHas('splitAlerts', fn ($a) => $a->open())->count(),
-            'approval_limit' => fn () => Company::approvalLimit(),
+            'large' => fn () => $filter->apply(self::tab('certain'))->where('amount_sen', '>=', $company->approval_limit_sen)->count(),
+            'splits' => fn () => SplitAlert::waiting()->count(),
+            'in_split' => fn () => $filter->apply(self::tab('certain'))->whereHas('splitAlerts', fn ($a) => $company->split_needs_approval ? $a->holding($request->user()) : $a->waiting())->count(),
+            'approval_limit' => fn () => $company->approval_limit_sen,
+            'split_rule' => fn () => $company->split_needs_approval,
             'model_rate' => AccuracyController::rate(),
-            'write_off_limit' => Ledger::MAX_WRITE_OFF,
+            'write_off_limit' => fn () => $company->write_off_limit_sen,
             'counts' => fn () => collect(self::TABS)->mapWithKeys(fn ($t) => [$t => [
                 'count' => $filter->apply(self::tab($t))->count(),
                 'sen' => (int) $filter->apply(self::tab($t))->sum('amount_sen'),
@@ -57,26 +57,28 @@ class ReviewController extends Controller
                 ->when($sort === 'amount', fn ($q) => $q->orderByDesc('amount_sen'))
                 ->orderBy('date')->orderBy('id')
                 ->paginate(40)->withQueryString()
-                ->through(fn (BankTransaction $t) => self::row($t, $request->user())),
+                ->through(fn (BankTransaction $t) => self::row($t, $request->user(), $company)),
         ]);
     }
 
     /** Large payments waiting for a second person, with the longest wait on top, and possible split payments. */
     public function approvals(Request $request): Response
     {
+        $company = Company::current();
         $waiting = fn () => BankTransaction::whereHas('pairing', fn ($p) => $p->where('status', 'pending'));
 
         return Inertia::render('Approvals', [
             'total' => fn () => ['count' => $waiting()->count(), 'sen' => (int) $waiting()->sum('amount_sen')],
-            'split_count' => fn () => SplitAlert::open()->count(),
-            'splits' => fn () => SplitAlert::open()->with(array_map(fn ($w) => "payments.{$w}", self::WITH))
-                ->orderByDesc('total_sen')->orderBy('id')->limit(20)->get()->map(fn (SplitAlert $a) => self::split($a, $request->user())),
-            'approval_limit' => fn () => Company::approvalLimit(),
+            'split_count' => fn () => SplitAlert::waiting()->count(),
+            'splits' => fn () => SplitAlert::waiting()->with(array_map(fn ($w) => "payments.{$w}", self::WITH))
+                ->orderByDesc('total_sen')->orderBy('id')->limit(20)->get()->map(fn (SplitAlert $a) => self::split($a, $request->user(), $company)),
+            'approval_limit' => fn () => $company->approval_limit_sen,
+            'split_rule' => fn () => $company->split_needs_approval,
             'model_rate' => AccuracyController::rate(),
-            'write_off_limit' => Ledger::MAX_WRITE_OFF,
+            'write_off_limit' => fn () => $company->write_off_limit_sen,
             'rows' => fn () => $waiting()->with(self::WITH)
                 ->orderBy(Pairing::select('requested_at')->whereColumn('bank_transaction_id', 'bank_transactions.id')->where('status', 'pending')->limit(1))
-                ->orderBy('id')->paginate(40)->through(fn ($t) => self::row($t, $request->user())),
+                ->orderBy('id')->paginate(40)->through(fn ($t) => self::row($t, $request->user(), $company)),
         ]);
     }
 
@@ -119,7 +121,7 @@ class ReviewController extends Controller
         };
     }
 
-    private static function split(SplitAlert $a, User $viewer): array
+    private static function split(SplitAlert $a, User $viewer, Company $company): array
     {
         $ids = $a->payments->pluck('id');
         $earlier = SplitAlert::whereNotNull('checked_at')->whereHas('payments', fn ($p) => $p->whereIn('bank_transactions.id', $ids))
@@ -129,7 +131,7 @@ class ReviewController extends Controller
 
         return [
             ...$a->only('id', 'payer', 'total_sen', 'limit_sen'), 'days' => self::days($a), 'why' => $a->why(),
-            'payments' => $a->payments->map(fn (BankTransaction $t) => self::row($t, $viewer)),
+            'payments' => $a->payments->map(fn (BankTransaction $t) => self::row($t, $viewer, $company)),
             'earlier' => $earlier ? ['count' => $earlier->payments_count, 'by' => $earlier->checker->name, 'at' => $earlier->checked_at->format('d/m/Y'), 'note' => $earlier->note] : null,
             'can_check' => $viewer->role->canApprove() && ! $mine, 'mine' => $mine,
         ];
@@ -140,13 +142,13 @@ class ReviewController extends Controller
         return (int) ((strtotime($a->last_date) - strtotime($a->first_date)) / 86400) + 1;
     }
 
-    private static function row(BankTransaction $t, User $viewer): array
+    private static function row(BankTransaction $t, User $viewer, Company $company): array
     {
         return [
             ...$t->only('id', 'description', 'reference', 'amount_sen'),
             'date' => self::date($t->date),
             'aside' => $t->set_aside_at ? [
-                'reason' => $t->set_aside_reason->label(), 'note' => $t->set_aside_note,
+                'reason' => $t->set_aside_reason, 'note' => $t->set_aside_note,
                 'by' => $t->setAsideBy->name.', '.$t->set_aside_at->format('d/m/Y H:i'),
             ] : null,
             'pairing' => $t->pairing ? [
@@ -159,7 +161,8 @@ class ReviewController extends Controller
                 ] : null,
                 'invoices' => $t->pairing->invoices->map(self::invoice(...)),
             ] : null,
-            'split' => ($a = $t->splitAlerts->firstWhere('checked_at', null)) ? ['sen' => $a->total_sen, 'days' => self::days($a)] : null,
+            'needs_second' => $t->needsSecond($viewer, $company),
+            'split' => ! ($t->pairing?->status === 'confirmed' && $t->pairing->requested_by) && ($a = $t->splitAlerts->firstWhere('checked_at', null)) ? ['sen' => $a->total_sen, 'days' => self::days($a)] : null,
             'returned' => $t->returned ? ['note' => $t->returned->return_note, 'by' => $t->returned->decider->name] : null,
         ];
     }

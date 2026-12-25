@@ -19,6 +19,7 @@ const items: Item[] = [
 const admin: Item[] = [
     { href: '/people', label: 'People', icon: 'team', more: true },
     { href: '/integrations', label: 'Integrations', icon: 'plug', more: true },
+    { href: '/settings', label: 'Settings', icon: 'sliders', more: true },
 ];
 /** Not a spring: motion 15.0.3 can crash the page when a spring between two places is interrupted. */
 export const glide = { type: 'tween', duration: 0.4, ease: [0.16, 1, 0.3, 1] } as const;

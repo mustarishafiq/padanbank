@@ -11,7 +11,7 @@ const state = (row: Row) => {
 };
 
 export default function SplitModal({ split, onClose }: { split: Split; onClose: () => void }) {
-    const user = usePage<Shared>().props.user!;
+    const { user, split_rule } = usePage<Shared & { split_rule: boolean }>().props;
     const form = useForm({ note: '', total_sen: split.total_sen });
 
     return (
@@ -21,7 +21,7 @@ export default function SplitModal({ split, onClose }: { split: Split; onClose: 
             footer={split.can_check ? <button className="primary" disabled={form.processing || !form.data.note.trim()} onClick={() => form.post(`/splits/${split.id}/check`, { preserveScroll: true, onSuccess: onClose })}>Mark as checked</button> : undefined}
         >
             <p className="big">{rm(split.total_sen)}</p>
-            <p>{split.payer} sent {plural(split.payments.length, 'payment')} in {plural(split.days, 'day')}. Each one is under {rm(split.limit_sen)}, so none of them needs a second person.</p>
+            <p>{split.payer} sent {plural(split.payments.length, 'payment')} in {plural(split.days, 'day')}. Each one is under {rm(split.limit_sen)}, {split_rule ? 'but together they reach it, so each part needs a second person.' : 'so none of them needs a second person.'}</p>
             <Steps split={split} />
             <p className="callout">{split.why}</p>
             {split.earlier && <p className="callout calm">{split.earlier.by} checked {split.earlier.count} of these on {split.earlier.at}: {split.earlier.note}</p>}
@@ -40,9 +40,9 @@ export default function SplitModal({ split, onClose }: { split: Split; onClose: 
                 <>
                     <label className="field note">What did you find?<textarea rows={2} maxLength={200} value={form.data.note} onChange={(e) => form.setData('note', e.target.value)} /></label>
                     {form.errors.note && <p className="problem" role="alert">{form.errors.note}</p>}
-                    <p className="hint">Your note is kept in the history. Checking does not confirm or undo any payment.</p>
+                    <p className="hint">Your note is kept in the history. {split_rule ? 'After this, anyone except you can confirm the parts without another approval.' : 'Checking does not confirm or undo any payment.'}</p>
                 </>
-            ) : <p className="hint">{split.mine && user.can_approve ? 'You decided one of these payments, so another supervisor must check this.' : 'A supervisor who did not decide any of these payments must check this.'}</p>}
+            ) : <p className="hint">{split.mine && user!.can_approve ? 'You decided one of these payments, so another supervisor must check this.' : 'A supervisor who did not decide any of these payments must check this.'}</p>}
         </Modal>
     );
 }

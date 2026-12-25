@@ -32,6 +32,8 @@ export type Row = {
     pairing: Pairing | null;
     aside: { reason: string; note: string | null; by: string } | null;
     returned: { note: string; by: string } | null;
+    /** Confirming it makes a request that someone else must approve. */
+    needs_second: boolean;
     /** Part of an open warning about split payments. */
     split: { sen: number; days: number } | null;
 };
@@ -54,7 +56,6 @@ export type Status = 'review' | 'certain' | 'unmatched' | 'confirmed' | 'pending
 export type Tab = Exclude<Status, 'pending'> | 'aside';
 
 export type Filter = { q: string; month: string; sort: 'date' | 'amount' };
-export type Reason = { key: string; label: string };
 
 export type Page<T> = { data: T[]; current_page: number; last_page: number; total: number; prev_page_url: string | null; next_page_url: string | null };
 

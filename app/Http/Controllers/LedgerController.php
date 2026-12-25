@@ -7,9 +7,9 @@ use App\Actions\LedgerConflict;
 use App\Actions\SplitAlerts;
 use App\Jobs\RefreshSuggestionsJob;
 use App\Models\BankTransaction;
+use App\Models\Company;
 use App\Models\Pairing;
 use App\Support\PaymentFilter;
-use App\Support\SetAsideReason;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -17,7 +17,7 @@ use Illuminate\Validation\Rule;
 
 class LedgerController extends Controller
 {
-    private const WAITING = 'Sent for approval. A second person must approve a payment this large.';
+    private const WAITING = 'Sent for approval. A second person must approve this payment.';
 
     public function __construct(private readonly Ledger $ledger) {}
 
@@ -96,10 +96,10 @@ class LedgerController extends Controller
     public function setAside(Request $request, BankTransaction $transaction): RedirectResponse
     {
         $data = $request->validate(
-            ['reason' => ['required', Rule::enum(SetAsideReason::class)], 'note' => 'nullable|string|max:200'],
+            ['reason' => ['required', Rule::in(Company::current()->set_aside_reasons)], 'note' => 'nullable|string|max:200'],
             ['reason.*' => 'Choose a reason.', 'note.*' => 'The note is over 200 characters.'],
         );
-        $this->ledger->setAside($transaction, SetAsideReason::from($data['reason']), $data['note'] ?? null, $request->user());
+        $this->ledger->setAside($transaction, $data['reason'], $data['note'] ?? null, $request->user());
 
         return $this->done('Payment set aside. It will not be matched to an invoice.');
     }

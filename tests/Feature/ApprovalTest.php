@@ -122,7 +122,7 @@ class ApprovalTest extends TestCase
         $this->get('/open-invoices?sen=50000')->assertJsonCount(0);
         $this->from('/')->post("/payments/{$other->id}/match", ['invoices' => [Invoice::oldest('id')->first()->id]])->assertSessionHas('problem');
         $this->assertSame(0, Invoice::oldest('id')->first()->paid_sen);
-        $this->from('/')->post('/payments/'.BankTransaction::oldest('id')->first()->id.'/set-aside', ['reason' => 'other'])->assertSessionHas('problem');
+        $this->from('/')->post('/payments/'.BankTransaction::oldest('id')->first()->id.'/set-aside', ['reason' => 'Other'])->assertSessionHas('problem');
     }
 
     public function test_small_balance_choice_survives_until_approval(): void
@@ -147,8 +147,8 @@ class ApprovalTest extends TestCase
 
         $this->bank('07/10/2026,CDM TUNAI,9000.00');
         $cash = BankTransaction::latest('id')->first();
-        $this->from('/')->post("/payments/{$cash->id}/set-aside", ['reason' => 'other'])->assertSessionHas('problem');
-        $this->actingAs($boss)->post("/payments/{$cash->id}/set-aside", ['reason' => 'other'])->assertSessionHas('notice');
+        $this->from('/')->post("/payments/{$cash->id}/set-aside", ['reason' => 'Other'])->assertSessionHas('problem');
+        $this->actingAs($boss)->post("/payments/{$cash->id}/set-aside", ['reason' => 'Other'])->assertSessionHas('notice');
         $this->post("/matches/{$pairing->id}/undo")->assertSessionHas('notice');
         $this->assertSame(500_000, Invoice::oldest('id')->first()->balance_sen);
     }
@@ -157,16 +157,16 @@ class ApprovalTest extends TestCase
     {
         foreach ([Role::Staff, Role::Supervisor] as $role) {
             $this->actingAs($this->person($role))->get('/people')->assertRedirect('/');
-            $this->post('/people/limit', ['limit' => '1'])->assertRedirect('/');
+            $this->post('/settings', ['approval_limit' => '1'])->assertRedirect('/');
         }
         $this->assertSame(1_000_000, Company::approvalLimit());
 
         $admin = $this->person(Role::Admin);
         $this->actingAs($admin)->get('/people')->assertOk();
         foreach (['', '0', '-5', 'a lot', '1.300,50'] as $bad) {
-            $this->post('/people/limit', ['limit' => $bad])->assertSessionHasErrors('limit');
+            $this->post('/settings', ['approval_limit' => $bad])->assertSessionHasErrors('approval_limit');
         }
-        $this->post('/people/limit', ['limit' => 'RM2,500.00'])->assertSessionHas('notice');
+        $this->post('/settings', ['approval_limit' => 'RM2,500.00'])->assertSessionHas('notice');
         $this->assertSame(250_000, Company::approvalLimit());
         $this->assertStringContainsString('RM10,000.00 to RM2,500.00', AuditLog::sole()->summary);
     }

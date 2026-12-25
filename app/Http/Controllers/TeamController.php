@@ -3,10 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Team;
-use App\Jobs\RefreshSuggestionsJob;
-use App\Models\Company;
 use App\Models\User;
-use App\Support\Money;
 use App\Support\Role;
 use App\Support\Tenant;
 use Illuminate\Database\Eloquent\Builder;
@@ -17,7 +14,6 @@ use Illuminate\Validation\Rules\Password;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
-use InvalidArgumentException;
 
 class TeamController extends Controller
 {
@@ -32,8 +28,6 @@ class TeamController extends Controller
         return Inertia::render('Team', [
             'users' => $users->map(fn (User $u) => [...$u->only('id', 'name', 'email', 'active'), 'role' => $u->role->value, 'waiting' => $u->must_change_password]),
             'roles' => array_map(fn (Role $r) => ['key' => $r->value, 'label' => $r->label()], Role::cases()),
-            'approvers' => $users->filter(fn (User $u) => $u->active && $u->role->canApprove())->count(),
-            'limit_sen' => Company::approvalLimit(),
         ]);
     }
 
@@ -72,23 +66,6 @@ class TeamController extends Controller
         $this->team->resetPassword($user, $data['password'], $request->user());
 
         return back()->with('notice', "{$user->name}'s password was reset.");
-    }
-
-    public function limit(Request $request): RedirectResponse
-    {
-        $data = $request->validate(['limit' => 'required|string|max:20'], ['limit.*' => 'Enter an amount, for example 5,000.00.']);
-        try {
-            $sen = Money::parse($data['limit']);
-        } catch (InvalidArgumentException) {
-            $sen = 0;
-        }
-        if ($sen < 1) {
-            throw ValidationException::withMessages(['limit' => 'Enter an amount above zero, for example 5,000.00.']);
-        }
-        $this->team->setLimit($sen, $request->user());
-        RefreshSuggestionsJob::dispatch(); // split payments are judged by the limit
-
-        return back()->with('notice', 'Payments of '.Money::format($sen).' or more now need two people.');
     }
 
     /** Only people in the current company. Anyone else's id answers 404. */

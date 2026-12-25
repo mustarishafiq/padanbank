@@ -6,9 +6,9 @@ import CloseBalance from './CloseBalance';
 import Icon from './Icon';
 import Modal from './Modal';
 
-type Props = { row: Row; limit: number; still: boolean; onClose: () => void; onBack?: () => void; onAside?: () => void; large: boolean };
+type Props = { row: Row; limit: number; still: boolean; onClose: () => void; onBack?: () => void; onAside?: () => void };
 
-export default function InvoicePicker({ row, limit, still, onClose, onBack, onAside, large }: Props) {
+export default function InvoicePicker({ row, limit, still, onClose, onBack, onAside }: Props) {
     const sen = row.amount_sen;
     const [query, setQuery] = useState('');
     const [found, setFound] = useState<Invoice[] | null>(null);
@@ -54,7 +54,7 @@ export default function InvoicePicker({ row, limit, still, onClose, onBack, onAs
                     </div>
                     <button className="primary" disabled={busy || picked.length === 0} onClick={() => router.post(`/payments/${row.id}/match`, { invoices: picked.map((i) => i.id), close_balance: small && close }, {
                         preserveScroll: true, onStart: () => setBusy(true), onSuccess: onClose, onFinish: () => setBusy(false),
-                    })}>{large ? 'Request approval' : 'Match'}</button>
+                    })}>{row.needs_second ? 'Request approval' : 'Match'}</button>
                 </>
             }
         >

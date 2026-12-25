@@ -12,8 +12,8 @@ export default function PairItem({ row, onOpen }: { row: Row; onOpen: () => void
     const [busy, setBusy] = useState(false);
     const p = row.pairing;
     const state = stateOf(row);
-    const { user, approval_limit } = usePage<Shared & { approval_limit: number }>().props;
-    const large = row.amount_sen >= approval_limit;
+    const { user } = usePage<Shared>().props;
+    const second = row.needs_second;
     const mayApprove = p?.status === 'pending' && user!.can_approve && !p.request!.mine;
     const send = (action: string) => router.post(`/matches/${p!.id}/${action}`, {}, { preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false) });
 
@@ -28,7 +28,7 @@ export default function PairItem({ row, onOpen }: { row: Row; onOpen: () => void
                     <p className="title">{row.description}</p>
                     <p className="meta"><span>{row.date}</span><b>{rm(row.amount_sen)}</b></p>
                 </div>
-                <Ring score={p?.score ?? (state === 'confirmed' ? 100 : null)} state={busy ? (large && state !== 'pending' ? 'pending' : 'confirmed') : state} model={p?.by_model} />
+                <Ring score={p?.score ?? (state === 'confirmed' ? 100 : null)} state={busy ? (second && state !== 'pending' ? 'pending' : 'confirmed') : state} model={p?.by_model} />
                 <div className="to">
                     {row.aside ? (
                         <>
@@ -51,7 +51,7 @@ export default function PairItem({ row, onOpen }: { row: Row; onOpen: () => void
                 </div>
                 <div className="do">
                     {p?.status === 'suggested' ? (
-                        <button className="primary" disabled={busy} onClick={() => send('confirm')}>{large ? 'Request' : 'Confirm'}</button>
+                        <button className="primary" disabled={busy} onClick={() => send('confirm')}>{second ? 'Request' : 'Confirm'}</button>
                     ) : mayApprove ? (
                         <button className="primary" disabled={busy} onClick={onOpen}>Review</button>
                     ) : <button onClick={onOpen}>{state === 'unmatched' ? 'Find invoice' : 'Details'}</button>}

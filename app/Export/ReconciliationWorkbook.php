@@ -53,7 +53,7 @@ final class ReconciliationWorkbook
         self::row($writer, ['Date', 'Bank description', 'Bank reference', 'Amount (RM)', 'Reason', 'Note', 'By', 'Time']);
         foreach (BankTransaction::whereNotNull('set_aside_at')->with('setAsideBy')->orderBy('id')->lazy() as $t) {
             self::row($writer, [self::date($t->date), $t->description, $t->reference, self::ringgit($t->amount_sen),
-                $t->set_aside_reason->label(), $t->set_aside_note ?? '', $t->setAsideBy->name, $t->set_aside_at->format('d/m/Y H:i')]);
+                $t->set_aside_reason, $t->set_aside_note ?? '', $t->setAsideBy->name, $t->set_aside_at->format('d/m/Y H:i')]);
         }
 
         $writer->addNewSheetAndMakeItCurrent()->setName('Open invoices');

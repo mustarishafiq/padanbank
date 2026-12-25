@@ -11,12 +11,12 @@ import SplitModal from '../parts/SplitModal';
 import Steps from '../parts/Steps';
 import type { Page, Row, Split } from '../types';
 
-type Props = { total: { count: number; sen: number }; approval_limit: number; split_count: number; splits: Split[]; rows: Page<Row> };
+type Props = { total: { count: number; sen: number }; approval_limit: number; split_rule: boolean; split_count: number; splits: Split[]; rows: Page<Row> };
 
-export default function Approvals({ total, approval_limit, split_count, splits, rows }: Props) {
+export default function Approvals({ total, approval_limit, split_rule, split_count, splits, rows }: Props) {
     const [open, setOpen] = useState<Row | null>(null);
     const [split, setSplit] = useState<Split | null>(null);
-    usePoll(5000, { only: ['total', 'rows', 'split_count', 'splits', 'to_approve', 'to_check'] });
+    usePoll(5000, { only: ['total', 'rows', 'split_count', 'splits', 'split_rule', 'to_approve', 'to_check'] });
 
     return (
         <>
@@ -26,14 +26,14 @@ export default function Approvals({ total, approval_limit, split_count, splits, 
                 <div className="hero-text">
                     <h1>Waiting for approval</h1>
                     <p className="figure"><CountUp value={total.sen} format={rmWhole} /></p>
-                    <p>{total.count === 0 ? 'No payments are waiting.' : `${plural(total.count, 'payment')}.`} Every payment of {rm(approval_limit)} or more is confirmed by two people.</p>
+                    <p>{total.count === 0 ? 'No payments are waiting.' : `${plural(total.count, 'payment')}.`} Every payment of {rm(approval_limit)} or more{split_rule && ', and every part of a possible split payment,'} is confirmed by two people.</p>
                 </div>
             </section>
 
             {splits.length > 0 && (
                 <section>
                     <h2 className="sub">Possible split payments</h2>
-                    <p className="lead">One payer, several payments under the limit, and a total above it. Often there is a good reason, so nothing is blocked.</p>
+                    <p className="lead">One payer, several payments under the limit, and a total above it. {split_rule ? 'Each part needs a second person, until a supervisor checks them all here.' : 'Often there is a good reason, so nothing is blocked.'}</p>
                     <ul className="splits">
                         {splits.map((s) => (
                             <li key={s.id}>
@@ -49,10 +49,10 @@ export default function Approvals({ total, approval_limit, split_count, splits, 
                 </section>
             )}
 
-            {splits.length > 0 && rows.data.length > 0 && <h2 className="sub">Large payments</h2>}
+            {splits.length > 0 && rows.data.length > 0 && <h2 className="sub">{split_rule ? 'Requests' : 'Large payments'}</h2>}
             {rows.data.length === 0 ? (splits.length === 0 &&
                 <div className="none">
-                    <p>When someone confirms a large payment, it appears here for a second person.</p>
+                    <p>When someone confirms a payment that needs two people, it appears here for a second person.</p>
                     <Link href="/review?tab=certain" className="button">Go to Review</Link>
                 </div>
             ) : (

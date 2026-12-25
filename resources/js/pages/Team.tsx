@@ -1,6 +1,5 @@
 import { Head, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
-import { rm } from '../money';
 import Icon from '../parts/Icon';
 import Modal from '../parts/Modal';
 import type { Shared } from '../types';
@@ -8,17 +7,17 @@ import type { Shared } from '../types';
 type RoleKey = 'staff' | 'supervisor' | 'admin';
 type Role = { key: RoleKey; label: string };
 type Person = { id: number; name: string; email: string; active: boolean; role: RoleKey; waiting: boolean };
-type Props = { users: Person[]; roles: Role[]; approvers: number; limit_sen: number };
+type Props = { users: Person[]; roles: Role[] };
 
 const can: Record<RoleKey, string> = {
     staff: 'Upload, review, and request approval',
     supervisor: 'Everything staff can do, and approve other people\'s large payments',
-    admin: 'Everything a supervisor can do, and manage people and the limit',
+    admin: 'Everything a supervisor can do, and manage people and settings',
 };
 
-export default function Team({ users, roles, approvers, limit_sen }: Props) {
+export default function Team({ users, roles }: Props) {
     const { user } = usePage<Shared>().props;
-    const [open, setOpen] = useState<Person | 'new' | 'limit' | null>(null);
+    const [open, setOpen] = useState<Person | 'new' | null>(null);
     const label = (key: RoleKey) => roles.find((r) => r.key === key)!.label;
     const close = () => setOpen(null);
 
@@ -29,20 +28,6 @@ export default function Team({ users, roles, approvers, limit_sen }: Props) {
                 <h1>People</h1>
                 <button className="primary" onClick={() => setOpen('new')}>Add</button>
             </div>
-
-            <section className="rule">
-                <div>
-                    <h2>Approval limit</h2>
-                    <p className="big">{rm(limit_sen)}</p>
-                    <p>Payments of this size or more need two people.</p>
-                </div>
-                <ol className="two" aria-label="Approval steps">
-                    <li><span className="badge"><Icon name="review" /></span>One person requests</li>
-                    <li><span className="badge"><Icon name="approve" /></span>Another approves</li>
-                </ol>
-                <button onClick={() => setOpen('limit')}>Change limit</button>
-            </section>
-            {approvers < 2 && <p className="callout">Only {approvers === 1 ? '1 person' : `${approvers} people`} can approve. Nobody could approve their own requests, so add another supervisor or admin.</p>}
 
             <ul className="people">
                 {users.map((u) => (
@@ -56,7 +41,6 @@ export default function Team({ users, roles, approvers, limit_sen }: Props) {
             </ul>
 
             {open === 'new' && <NewPerson roles={roles} onClose={close} />}
-            {open === 'limit' && <Limit sen={limit_sen} onClose={close} />}
             {open && typeof open === 'object' && <EditPerson person={open} roles={roles} onClose={close} />}
         </>
     );
@@ -120,19 +104,6 @@ function EditPerson({ person, roles, onClose }: { person: Person; roles: Role[];
                 <span><b>Active access</b><small>If turned off, they can no longer open this company. Their history stays.</small></span>
             </label>
             <button className="text aside-link" onClick={() => go(true)}><Icon name="key" size={20} />Reset password</button>
-        </Modal>
-    );
-}
-
-function Limit({ sen, onClose }: { sen: number; onClose: () => void }) {
-    const form = useForm({ limit: rm(sen).replace('RM', '') });
-
-    return (
-        <Modal title="Change approval limit" onClose={onClose} footer={<button className="primary" form="limit" disabled={form.processing}>Save limit</button>}>
-            <form id="limit" className="stack" onSubmit={(e) => { e.preventDefault(); form.post('/people/limit', { onSuccess: onClose }); }}>
-                <label className="field">Amount in ringgit<input inputMode="decimal" required value={form.data.limit} onChange={(e) => form.setData('limit', e.target.value)} />{form.errors.limit && <span className="problem" role="alert">{form.errors.limit}</span>}</label>
-                <p className="hint">Requests already waiting do not change. This change is recorded in History.</p>
-            </form>
         </Modal>
     );
 }

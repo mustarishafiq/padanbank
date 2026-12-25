@@ -3,15 +3,13 @@
 namespace App\Actions;
 
 use App\Models\AuditLog;
-use App\Models\Company;
 use App\Models\Membership;
 use App\Models\User;
-use App\Support\Money;
 use App\Support\Role;
 use App\Support\Tenant;
 use Illuminate\Support\Facades\DB;
 
-/** Changes to people and the approval limit in the current company. Each one is recorded in the audit log. */
+/** Changes to people in the current company. Each one is recorded in the audit log. */
 final class Team
 {
     public function add(string $name, string $email, Role $role, string $password, User $by): User
@@ -62,17 +60,6 @@ final class Team
             $user->forceFill(['password' => $password, 'must_change_password' => true, 'remember_token' => null])->save();
             DB::table('sessions')->where('user_id', $user->id)->delete();
             $this->log($by, 'people', "Reset the password of {$user->name}");
-        });
-    }
-
-    public function setLimit(int $sen, User $by): void
-    {
-        DB::transaction(function () use ($sen, $by) {
-            $setting = Company::lockForUpdate()->findOrFail(Tenant::id());
-            if ($setting->approval_limit_sen !== $sen) {
-                $this->log($by, 'limit', 'Changed the approval limit from '.Money::format($setting->approval_limit_sen).' to '.Money::format($sen));
-                $setting->update(['approval_limit_sen' => $sen]);
-            }
         });
     }
 

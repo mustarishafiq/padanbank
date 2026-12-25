@@ -6,13 +6,13 @@ use App\Matching\PayerName;
 use App\Models\AuditLog;
 use App\Models\BankTransaction;
 use App\Models\Company;
+use App\Models\Import;
 use App\Models\Invoice;
 use App\Models\Pairing;
 use App\Models\PayerAlias;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\PaymentFilter;
-use App\Support\SetAsideReason;
 use App\Support\Tenant;
 use Illuminate\Support\Facades\DB;
 
@@ -22,16 +22,15 @@ use Illuminate\Support\Facades\DB;
  */
 final class Ledger
 {
-    public function __construct(private readonly Announce $announce) {}
+    public function __construct(private readonly Announce $announce, private readonly SplitAlerts $splits) {}
 
     public const LOCK = 7201;
 
+    private const SPLIT_LOCK = 7202;
+
     private const STALE = 'This match has changed or someone else already decided it. The list is now up to date.';
 
-    /** The largest balance that can be closed without a payment: RM2.00. Above this it is a debt, not a bank fee. */
-    public const MAX_WRITE_OFF = 200;
-
-    /** @return bool false if the amount is large, and the match now waits for someone else's approval */
+    /** @return bool false if it needs a second person, and the match now waits for someone else's approval */
     public function confirm(Pairing $pairing, User $user, bool $closeBalance = false): bool
     {
         return $this->write(function () use ($pairing, $user, $closeBalance) {
@@ -44,7 +43,7 @@ final class Ledger
         });
     }
 
-    /** A second person approves a large payment. Balances are checked again because they may have changed since the request. */
+    /** A second person approves a request. Balances are checked again because they may have changed since the request. */
     public function approve(Pairing $pairing, User $user): void
     {
         $this->write(function () use ($pairing, $user) {
@@ -144,7 +143,7 @@ final class Ledger
         });
     }
 
-    public function setAside(BankTransaction $txn, SetAsideReason $reason, ?string $note, User $user): void
+    public function setAside(BankTransaction $txn, string $reason, ?string $note, User $user): void
     {
         $this->write(function () use ($txn, $reason, $note, $user) {
             $this->lockRows($txn->id, []);
@@ -152,7 +151,7 @@ final class Ledger
             $this->mustHandle($txn, $user, 'set aside');
             $txn->pairings()->where('status', 'suggested')->delete();
             $txn->update(['set_aside_reason' => $reason, 'set_aside_note' => $note, 'set_aside_by' => $user->id, 'set_aside_at' => now()]);
-            $this->log($user, 'set aside', 'Set aside '.Money::format($txn->amount_sen)." \"{$txn->description}\": {$reason->label()}".($note ? ". {$note}" : ''));
+            $this->log($user, 'set aside', 'Set aside '.Money::format($txn->amount_sen)." \"{$txn->description}\": {$reason}".($note ? ". {$note}" : ''));
         });
     }
 
@@ -221,16 +220,29 @@ final class Ledger
 
     private function mustHandle(BankTransaction $txn, User $user, string $verb): void
     {
-        if ($txn->amount_sen >= Company::approvalLimit() && ! $user->refresh()->role->canApprove()) {
-            throw new LedgerConflict("Only a supervisor or admin can {$verb} payments of ".Money::format(Company::approvalLimit()).' or more.');
+        $company = Company::current();
+        if ($txn->load('splitAlerts')->needsSecond($user, $company) && ! $user->refresh()->role->canApprove()) {
+            throw new LedgerConflict("Only a supervisor or admin can {$verb} ".($txn->amount_sen >= $company->approval_limit_sen
+                ? 'payments of '.Money::format($company->approval_limit_sen).' or more.' : 'part of a possible split payment.'));
         }
     }
 
-    /** Confirms at once, or holds for a second person if the amount reaches the limit. The rows must already be locked. */
+    /** A certain match from a finished import was already judged by the last refresh. Anything else is judged now. */
+    private function needsSecond(Pairing $pairing, array $invoiceIds, User $user): bool
+    {
+        $txn = $pairing->transaction->load('splitAlerts');
+        $company = Company::current();
+
+        return $txn->needsSecond($user, $company) || ($company->split_needs_approval
+            && ($pairing->band !== 'certain' || Import::whereKey($txn->import_id)->value('status') !== 'done')
+            && $this->splits->wouldSplit($txn, $invoiceIds));
+    }
+
+    /** Confirms at once, or holds for a second person if the payment needs one. The rows must already be locked. */
     private function decide(Pairing $pairing, User $user, bool $closeBalance, string $action, string $verb): bool
     {
         $invoiceIds = $pairing->invoices()->pluck('invoices.id')->all();
-        if ($pairing->transaction->amount_sen < Company::approvalLimit()) {
+        if (! $this->needsSecond($pairing, $invoiceIds, $user)) {
             $this->settle($pairing, $invoiceIds, $user);
             $this->log($user, $action, $verb.$this->describe($pairing));
             if ($closeBalance) {
@@ -281,8 +293,9 @@ final class Ledger
     {
         $open = $pairing->invoices()->get()->filter(fn (Invoice $i) => $i->balanceSen() > 0);
         $sen = $open->sum(fn (Invoice $i) => $i->balanceSen());
-        if ($sen < 1 || $sen > self::MAX_WRITE_OFF) {
-            throw new LedgerConflict('This balance cannot be closed. Only balances up to '.Money::format(self::MAX_WRITE_OFF).' are allowed.');
+        $limit = Company::current()->write_off_limit_sen;
+        if ($sen < 1 || $sen > $limit) {
+            throw new LedgerConflict('This balance cannot be closed. '.($limit ? 'Only balances up to '.Money::format($limit).' are allowed.' : 'Closing small balances is turned off.'));
         }
         $this->mustBeFree($open->pluck('id')->all(), $pairing);
         foreach ($open as $invoice) {
@@ -383,6 +396,10 @@ final class Ledger
         return DB::transaction(function () use ($work) {
             // A shared lock: staff can decide at the same time, but never while new suggestions are being written.
             DB::select('SELECT pg_advisory_xact_lock_shared(?, ?)', [self::LOCK, Tenant::id()]);
+            if (Company::current()->split_needs_approval) {
+                // Two parts of one split, confirmed at the same moment, must see each other. Taken before any row lock.
+                DB::select('SELECT pg_advisory_xact_lock(?, ?)', [self::SPLIT_LOCK, Tenant::id()]);
+            }
 
             return $work();
         });

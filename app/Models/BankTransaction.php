@@ -2,7 +2,6 @@
 
 namespace App\Models;
 
-use App\Support\SetAsideReason;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -14,7 +13,7 @@ class BankTransaction extends Model
 {
     protected $guarded = [];
 
-    protected $casts = ['set_aside_reason' => SetAsideReason::class, 'set_aside_at' => 'datetime'];
+    protected $casts = ['set_aside_at' => 'datetime'];
 
     public function setAsideBy(): BelongsTo
     {
@@ -48,6 +47,16 @@ class BankTransaction extends Model
     public function splitAlerts(): BelongsToMany
     {
         return $this->belongsToMany(SplitAlert::class, 'split_alert_payments');
+    }
+
+    /**
+     * A large payment, or with the setting on, part of a possible split payment. Checking a split counts as one
+     * person, so whoever checked it cannot also confirm the parts alone.
+     */
+    public function needsSecond(User $user, Company $company): bool
+    {
+        return $this->amount_sen >= $company->approval_limit_sen
+            || ($company->split_needs_approval && $this->splitAlerts->contains(fn (SplitAlert $a) => $a->holds($user)));
     }
 
     /** Still needs a decision: not confirmed, not waiting for approval and not set aside. */

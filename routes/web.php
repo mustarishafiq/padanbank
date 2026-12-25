@@ -9,6 +9,7 @@ use App\Http\Controllers\IntegrationController;
 use App\Http\Controllers\LedgerController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\SessionController;
+use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\TeamController;
 use App\Http\Middleware\UseCompany;
 use Illuminate\Support\Facades\Route;
@@ -66,9 +67,11 @@ Route::middleware(['auth', UseCompany::class])->group(function () {
         Route::post('/integrations/webhook/test', [IntegrationController::class, 'testWebhook'])->middleware('throttle:10,1');
         Route::post('/integrations/deliveries/{id}/retry', [IntegrationController::class, 'retry'])->whereNumber('id');
 
+        Route::get('/settings', [SettingsController::class, 'index']);
+        Route::post('/settings', [SettingsController::class, 'save']);
+
         Route::get('/people', [TeamController::class, 'index']);
         Route::post('/people', [TeamController::class, 'store']);
-        Route::post('/people/limit', [TeamController::class, 'limit']);
         Route::post('/people/{user}', [TeamController::class, 'update'])->whereNumber('user');
         Route::post('/people/{user}/password', [TeamController::class, 'resetPassword'])->whereNumber('user');
     });

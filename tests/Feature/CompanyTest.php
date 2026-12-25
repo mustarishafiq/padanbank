@@ -112,7 +112,7 @@ class CompanyTest extends TestCase
         foreach (['confirm', 'reject', 'undo', 'approve', 'withdraw', 'close-balance'] as $do) {
             $this->from('/')->post("/matches/{$pairing->id}/{$do}")->assertSessionHas('problem');
         }
-        $this->post("/payments/{$txn->id}/set-aside", ['reason' => 'other'])->assertNotFound();
+        $this->post("/payments/{$txn->id}/set-aside", ['reason' => 'Other'])->assertNotFound();
         $this->post("/payments/{$txn->id}/match", ['invoices' => [$invoice->id]])->assertNotFound();
         $mine = BankTransaction::sole();
         $this->from('/')->post("/payments/{$mine->id}/match", ['invoices' => [$invoice->id]])->assertSessionHasErrors();
@@ -166,7 +166,8 @@ class CompanyTest extends TestCase
         $this->post('/companies/new', ['name' => 'New'])->assertForbidden();
         $this->user->membership->update(['role' => Role::Admin]);
         $this->post('/companies/new', ['name' => 'New'])->assertRedirect('/upload');
-        $this->get('/people')->assertInertia(fn ($p) => $p->where('company.name', 'New')->has('users', 1)->where('limit_sen', 1_000_000));
+        $this->get('/people')->assertInertia(fn ($p) => $p->where('company.name', 'New')->has('users', 1));
+        $this->get('/settings')->assertInertia(fn ($p) => $p->where('settings.approval_limit_sen', 1_000_000)->where('settings.split_days', 7));
         $this->assertSame(0, Invoice::count());
     }
 
