@@ -22,7 +22,7 @@ export default function Settings({ settings: s, approvers, ranges }: Props) {
             <Head title="Settings" />
             <div className="heading"><h1>Settings</h1></div>
 
-            <section className="rule">
+            <section className="rule corner">
                 <div>
                     <h2>Approval limit</h2>
                     <p className="big">{rm(s.approval_limit_sen)}</p>
@@ -36,9 +36,9 @@ export default function Settings({ settings: s, approvers, ranges }: Props) {
             </section>
             {approvers < 2 && <p className="callout">Only {approvers === 1 ? '1 person' : `${approvers} people`} can approve. Nobody can approve their own requests, so add another supervisor or admin under People.</p>}
 
-            <section className={`rule parts-rule ${strict ? 'on' : ''}`}>
+            <section className={`rule corner parts-rule ${strict ? 'on' : ''}`}>
                 <div>
-                    <h2>Possible split payments</h2>
+                    <h2>Split payments</h2>
                     <p>One payer, within <b>{plural(s.split_days, 'day')}</b>, reaching the limit together. A payment of <b>{s.split_near_percent}%</b> of the limit or more counts as just under it.</p>
                 </div>
                 <ol className="parts-art" aria-hidden="true">
@@ -52,7 +52,7 @@ export default function Settings({ settings: s, approvers, ranges }: Props) {
             </section>
 
             <div className="rule-pair">
-                <section className="rule">
+                <section className="rule corner">
                     <div>
                         <h2>Small balances</h2>
                         <p className="big">{s.write_off_limit_sen ? rm(s.write_off_limit_sen) : 'Off'}</p>
@@ -60,7 +60,7 @@ export default function Settings({ settings: s, approvers, ranges }: Props) {
                     </div>
                     <button onClick={() => setOpen('balance')} aria-label="Change small balances">Change</button>
                 </section>
-                <section className="rule">
+                <section className="rule corner">
                     <div>
                         <h2>Set-aside reasons</h2>
                         <p>Choices for money that is not for an invoice.</p>
@@ -82,7 +82,7 @@ function Amount({ title, field, sen, hint, onClose }: { title: string; field: 'a
     const form = useForm<Record<string, string>>({ [field]: ringgit(sen) });
 
     return (
-        <Modal title={title} onClose={onClose} footer={<button className="primary" form="amount" disabled={form.processing}>Save</button>}>
+        <Modal title={title} onClose={onClose} footer={<button className="primary" form="amount" disabled={form.processing || !form.isDirty}>Save</button>}>
             <form id="amount" className="stack" onSubmit={(e) => { e.preventDefault(); form.post('/settings', { preserveScroll: true, onSuccess: onClose }); }}>
                 <label className="field">Amount in ringgit<input inputMode="decimal" required value={form.data[field]} onChange={(e) => form.setData(field, e.target.value)} />{form.errors[field] && <span className="problem" role="alert">{form.errors[field]}</span>}</label>
                 <p className="hint">{hint} This change is recorded in History.</p>
@@ -123,6 +123,7 @@ function Reasons({ list, onClose }: { list: string[]; onClose: () => void }) {
     const [next, setNext] = useState(list.length);
     const [errors, setErrors] = useState<string[]>([]);
     const [busy, setBusy] = useState(false);
+    const same = rows.map((r) => r.name).join('\n') === list.join('\n');
     const add = () => { setRows([...rows, { id: next, name: '' }]); setNext(next + 1); };
     const save = (e: FormEvent) => {
         e.preventDefault();
@@ -132,12 +133,17 @@ function Reasons({ list, onClose }: { list: string[]; onClose: () => void }) {
     };
 
     return (
-        <Modal title="Change set-aside reasons" onClose={onClose} footer={<button className="primary" form="reasons" disabled={busy}>Save</button>}>
+        <Modal title="Change set-aside reasons" onClose={onClose} footer={<button className="primary" form="reasons" disabled={busy || same}>Save</button>}>
             <form id="reasons" onSubmit={save}>
                 <ul className="edit-list">
                     {rows.map((r, i) => (
                         <li key={r.id}>
-                            <input aria-label={`Reason ${i + 1}`} required maxLength={60} autoFocus={r.id >= list.length} value={r.name} onChange={(e) => setRows(rows.map((o) => (o.id === r.id ? { ...o, name: e.target.value } : o)))} />
+                            {/* A text area, so a long reason wraps on a small phone instead of being cut off. */}
+                            <textarea
+                                rows={1} aria-label={`Reason ${i + 1}`} required maxLength={60} autoFocus={r.id >= list.length} value={r.name}
+                                onChange={(e) => setRows(rows.map((o) => (o.id === r.id ? { ...o, name: e.target.value.replace(/\n/g, ' ') } : o)))}
+                                onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form!.requestSubmit(); } }}
+                            />
                             <button type="button" className="icon" aria-label={`Remove ${r.name || `reason ${i + 1}`}`} disabled={rows.length === 1} onClick={() => setRows(rows.filter((o) => o.id !== r.id))}><Icon name="close" size={20} /></button>
                         </li>
                     ))}

@@ -68,7 +68,7 @@ button:disabled { opacity: 0.45; cursor: default; scale: none; }
 .icon { flex: none; width: 2.75rem; padding: 0; background: transparent; color: inherit; }
 .text { min-height: 2.75rem; padding: 0 0.75rem; background: transparent; color: var(--petrol); }
 .field { display: grid; gap: 0.375rem; font-weight: 600; }
-.field input, .field textarea, .edit-list input { width: 100%; min-height: 3rem; padding: 0.5rem 0.875rem; border: 1.5px solid #9db3b8; border-radius: 0.75rem; background: #fff; color: inherit; font: inherit; font-weight: 400; }
+.field input, .field textarea, .edit-list textarea { width: 100%; min-height: 3rem; padding: 0.5rem 0.875rem; border: 1.5px solid #9db3b8; border-radius: 0.75rem; background: #fff; color: inherit; font: inherit; font-weight: 400; }
 .field textarea { resize: vertical; }
 .field .problem { font-size: 0.875rem; }
 .stack { display: grid; gap: 1rem; }
@@ -594,9 +594,14 @@ fieldset.choices { min-width: 0; margin: 0; padding: 0; border: 0; }
 .band { position: relative; height: 1.5rem; margin-top: -0.5rem; overflow: hidden; border-radius: 0.375rem; background: #e2e9ea; }
 .band i { position: absolute; inset-block: 0; right: 0; background: var(--gold); transition: left 0.25s; }
 .edit-list { display: grid; gap: 0.5rem; margin-bottom: 0.75rem; }
+.edit-list textarea { field-sizing: content; resize: none; padding-block: 0.625rem; line-height: 1.5; }
 .edit-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 0.25rem; }
+.rule h2 + p:not(.big) { margin-top: 0.25rem; }
+/* A quiet link in the corner. Four wide buttons made the phone page long and heavy. */
+.corner { position: relative; }
+.corner > button:not(.switch) { position: absolute; top: 0.5rem; right: 0.5rem; padding: 0 0.75rem; background: none; color: var(--petrol); }
 .two { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
-.two li { position: relative; display: grid; justify-items: center; gap: 0.5rem; font-size: 0.875rem; font-weight: 600; text-align: center; }
+.two li { position: relative; display: grid; align-content: start; justify-items: center; gap: 0.5rem; font-size: 0.875rem; font-weight: 600; text-align: center; }
 .two li:first-child::after { content: ''; position: absolute; top: 1.25rem; left: calc(50% + 1.625rem); width: calc(100% - 2.75rem); height: 2px; background: #a9c9cb; transform-origin: left; animation: widen 0.7s 0.2s var(--spring) backwards; }
 .people { display: grid; gap: 0.5rem; margin-top: 1rem; }
 .people li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 0.25rem 0.875rem; padding: 0.875rem 1rem; border-radius: 1.125rem; background: var(--sheet); overflow-wrap: anywhere; }
@@ -637,10 +642,11 @@ fieldset.choices { min-width: 0; margin: 0; padding: 0; border: 0; }
     .who { margin-top: auto; }
     .rule { grid-template-columns: minmax(min-content, 1fr) minmax(0, 1fr); align-items: center; padding: 1.5rem; }
     .rule > button { justify-self: start; }
+    .corner > button:not(.switch) { top: 0.875rem; right: 0.75rem; }
+    .corner:has(.two, .parts-art) > button:not(.switch) { position: static; padding: 0 1.125rem; background: #dbe8e9; color: inherit; }
     .parts-rule .switch { grid-column: 1 / -1; justify-self: stretch; }
     .rule-pair { grid-template-columns: 1fr 1fr; }
-    .rule-pair .rule { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr auto; }
-    .rule-pair .rule > button { grid-row: 3; }
+    .rule-pair .rule { grid-template-columns: minmax(0, 1fr); }
     .people li { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.3fr) 5rem; }
     .people .role { grid-column: 3; grid-row: 1; }
     .people li > button, .you { grid-column: 4; justify-self: end; }
