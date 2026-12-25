@@ -6,6 +6,7 @@ use App\Models\AuditLog;
 use App\Models\Company;
 use App\Models\Membership;
 use App\Models\Pairing;
+use App\Models\SplitAlert;
 use App\Support\Role;
 use App\Support\Tenant;
 use Illuminate\Http\RedirectResponse;
@@ -28,6 +29,7 @@ class CompanyController extends Controller
                 'id' => $m->company_id, 'name' => $m->company->name, 'role' => $m->role->label(),
                 'flow' => DashboardController::flow(),
                 'to_approve' => $m->role->canApprove() ? Pairing::where('status', 'pending')->where('requested_by', '!=', $user->id)->count() : 0,
+                'to_check' => SplitAlert::checkableBy($user)->count(),
                 'owed_sen' => (int) DB::table('invoices')->sum('balance_sen'),
             ])),
         ]);

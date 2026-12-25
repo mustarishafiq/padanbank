@@ -1,6 +1,6 @@
 import { router, usePage } from '@inertiajs/react';
 import { useState } from 'react';
-import { rm } from '../money';
+import { plural, rm } from '../money';
 import type { Row, Shared } from '../types';
 import CloseBalance from './CloseBalance';
 import Icon from './Icon';
@@ -81,6 +81,7 @@ export default function PairModal({ row, onClose }: { row: Row; onClose: () => v
             )}
         >
             {row.returned && p.status === 'suggested' && <p className="callout">{row.returned.by} sent back an earlier request: {row.returned.note}</p>}
+            {row.split && <p className="callout">Possible split payment. This payer sent {rm(row.split.sen)} in {plural(row.split.days, 'day')}, each part under {rm(approval_limit)}. See Approvals.</p>}
             {p.request && (
                 <ol className="steps">
                     <li><span className="badge confirmed"><Icon name="check" size={18} /></span><p><b>{p.request.by} requested</b><small>{p.request.at}</small></p></li>

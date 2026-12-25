@@ -5,7 +5,7 @@ import type { Page } from '../types';
 
 type Log = { id: number; action: string; summary: string; by: string; day: string; time: string };
 
-const icons: Record<string, [IconName, string]> = { confirm: ['check', 'confirmed'], reject: ['close', 'unmatched'], undo: ['undo', 'review'], 'match': ['link', 'certain'], 'set aside': ['aside', 'aside'], restore: ['undo', 'review'], request: ['wait', 'pending'], approve: ['approve', 'confirmed'], 'send back': ['undo', 'unmatched'], 'withdraw': ['undo', 'review'], people: ['team', 'aside'], 'limit': ['approve', 'aside'], 'close balance': ['coin', 'certain'], api: ['plug', 'certain'], integrations: ['plug', 'aside'], company: ['shop', 'aside'], format: ['columns', 'certain'] };
+const icons: Record<string, [IconName, string]> = { confirm: ['check', 'confirmed'], reject: ['close', 'unmatched'], undo: ['undo', 'review'], 'match': ['link', 'certain'], 'set aside': ['aside', 'aside'], restore: ['undo', 'review'], request: ['wait', 'pending'], approve: ['approve', 'confirmed'], 'send back': ['undo', 'unmatched'], 'withdraw': ['undo', 'review'], people: ['team', 'aside'], 'limit': ['approve', 'aside'], 'close balance': ['coin', 'certain'], api: ['plug', 'certain'], integrations: ['plug', 'aside'], company: ['shop', 'aside'], 'check split': ['parts', 'review'], format: ['columns', 'certain'] };
 
 export default function History({ logs }: { logs: Page<Log> }) {
     const days = [...new Set(logs.data.map((l) => l.day))];

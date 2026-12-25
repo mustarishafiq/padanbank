@@ -16,7 +16,7 @@ use Illuminate\Support\Facades\DB;
  * its id, so details someone has open do not go stale each time another person confirms something. */
 final class RefreshSuggestions
 {
-    public function __construct(private readonly MatchingEngine $engine) {}
+    public function __construct(private readonly MatchingEngine $engine, private readonly SplitAlerts $splits) {}
 
     /** @param null|callable(float): void $progress 0.0 - 1.0 */
     public function run(?callable $progress = null): void
@@ -66,6 +66,7 @@ final class RefreshSuggestions
                     ...$now, 'bank_transaction_id' => $p->txnId, 'status' => 'suggested', 'difference_sen' => $p->differenceSen,
                 ])->invoices()->attach($p->billIds);
             }
+            $this->splits->refresh();
         });
     }
 

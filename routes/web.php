@@ -46,6 +46,7 @@ Route::middleware(['auth', UseCompany::class])->group(function () {
     Route::post('/matches/{id}/approve', [LedgerController::class, 'approve'])->whereNumber('id');
     Route::post('/matches/{id}/send-back', [LedgerController::class, 'sendBack'])->whereNumber('id');
     Route::post('/matches/{id}/withdraw', [LedgerController::class, 'withdraw'])->whereNumber('id');
+    Route::post('/splits/{id}/check', [LedgerController::class, 'checkSplit'])->whereNumber('id');
     Route::post('/payments/{transaction}/set-aside', [LedgerController::class, 'setAside'])->whereNumber('transaction');
     Route::post('/payments/{transaction}/restore', [LedgerController::class, 'restore'])->whereNumber('transaction');
     Route::post('/payments/{transaction}/match', [LedgerController::class, 'pair'])->whereNumber('transaction');

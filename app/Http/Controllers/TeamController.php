@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Actions\Team;
+use App\Jobs\RefreshSuggestionsJob;
 use App\Models\Company;
 use App\Models\User;
 use App\Support\Money;
@@ -85,6 +86,7 @@ class TeamController extends Controller
             throw ValidationException::withMessages(['limit' => 'Enter an amount above zero, for example 5,000.00.']);
         }
         $this->team->setLimit($sen, $request->user());
+        RefreshSuggestionsJob::dispatch(); // split payments are judged by the limit
 
         return back()->with('notice', 'Payments of '.Money::format($sen).' or more now need two people.');
     }

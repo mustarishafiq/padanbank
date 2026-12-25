@@ -6,7 +6,7 @@
 
 ![PadanBank in use](docs/screenshots/demo.gif)
 
-[Watch the full demo](docs/demo.mp4) (71 seconds), which also shows a supervisor approving a large payment.
+[Watch the full demo](docs/demo.mp4) (84 seconds), which also shows a supervisor checking a possible split payment and approving a large one.
 
 **Stack:** Laravel 13, PHP 8.3 (including the machine learning), PostgreSQL 16, Inertia, React 19, TypeScript, Motion, Docker, GitHub Actions.
 
@@ -86,6 +86,14 @@ Above a limit set by the admin, confirming becomes a request. A second person ap
 | Supervisor | Everything staff can, plus approve, undo and set aside large payments |
 | Admin | Everything a supervisor can, plus manage people, the approval limit, API keys and the webhook |
 
+### Several payments just under the limit
+
+A limit is easy to walk around: pay RM11,400 as three transfers under RM4,000, and nobody else looks. PadanBank warns when one payer sends payments within 7 days that reach the limit together, and either two of them are within 20% of the limit or several are for the same invoice.
+
+![Possible split payments](docs/screenshots/split.png)
+
+The warning blocks nothing, because there is often a good reason. A supervisor who did not decide any of those payments writes down what they found, and the note is kept in the history. A new payment opens the group again. Setting a part aside, or matching it to another customer, does not hide it.
+
 ### Many companies
 
 One person can work for several companies, with a different role in each. Each card shows how that company's money stands and what is waiting.
@@ -143,7 +151,7 @@ Open http://localhost:8000. Pick a demo account on the sign-in page (password `p
 2. **Review > Certain**: confirm all. Some of the remaining payments soon become certain too, because their payer names are now known.
 3. Upload the same bank file again. It adds 0 rows.
 4. Try a file it has never seen: add `samples/invoices-october.csv`, then `samples/bank-october.xlsx`. Check the suggested columns and save. Then upload `samples/bank-october.csv`, the same statement as CSV. It adds 0 rows.
-5. The demo limit is RM4,000, so a few of those payments are now waiting under **Approvals**. Sign in as Badrul in another browser and approve one.
+5. The demo limit is RM4,000, so a few of those payments are now waiting under **Approvals**. Sign in as Badrul in another browser and approve one. The possible split payments are on the same page.
 6. Switch to **Butik Seri Laut** at the top left. It already has data, and Badrul is only staff there.
 
 All sample companies and people are invented. The Docker setup is for demos: its passwords are public and it uses PHP's built-in server.
@@ -300,6 +308,7 @@ flowchart LR
 - **Uploads are idempotent.** Each bank row has a fingerprint with a unique index. Two genuinely identical payments in one file are both kept.
 - **Doubt is a question, not a guess.** If nothing tells money in from money out, or dates only make sense with the month first, the file waits for a person. Silently wrong is worse than slow.
 - **The Excel reader is small and has limits.** It reads values only. It counts the bytes it really unpacks, refuses document types and entities, and refuses files that are cut off. A test unpacks a 44 MB sheet from a tiny zip and checks that memory stays low.
+- **Background reads do not write the session.** Laravel saves the whole session at once. A poll that overlapped a click could put the old copy back and lose the message about that click.
 - **Two people can work at once.** Rows are locked in a fixed order (payment, invoices by id, match). The slower person gets a message, not a double payment.
 - **The database is the last guard.** Constraints forbid paying more than an invoice's total, confirming two matches for one payment, or approving your own request.
 - **An approval checks everything again.** Balances may have changed since the request, so approving runs the same checks as confirming. Roles are read from the database at that moment, not from the session.
@@ -313,6 +322,7 @@ flowchart LR
 |---|---|
 | `app/Matching` | Matching engine and weights |
 | `app/Actions/Ledger.php` | Confirm, approve, reject, undo, manual match |
+| `app/Matching/SplitFinder.php`, `app/Actions/SplitAlerts.php` | Find possible split payments, and record who checked them |
 | `app/Actions/Team.php` | People, roles and the approval limit |
 | `app/Support/Tenant.php`, `app/Http/Middleware/UseCompany.php` | Sets the current company on the connection |
 | `app/Actions/AddInvoices.php`, `routes/api.php` | Invoices from the API |
@@ -337,7 +347,7 @@ php artisan padan:benchmark
 php artisan padan:train      # optional, rewrites resources/model
 ```
 
-129 tests cover company separation, the API, webhooks, matching rules, CSV and Excel reading, saved formats, money handling, part payments, small write-offs, set-aside payments, approvals, roles, model suggestions, search, undo, stale decisions, dashboard sums and Excel formula injection. Tests fail the build if the rules or the model lose accuracy. CI also runs type checks, the frontend build and code style.
+144 tests cover company separation, the API, webhooks, matching rules, CSV and Excel reading, saved formats, money handling, part payments, small write-offs, set-aside payments, approvals, split payments, roles, model suggestions, search, undo, stale decisions, dashboard sums and Excel formula injection. Tests fail the build if the rules or the model lose accuracy. CI also runs type checks, the frontend build and code style.
 
 Two users claiming the same invoices at the same moment was checked by hand against a running server: 8 rounds, one winner each time, no double payment. The same was done with one person confirming a payment while another set it aside. That check is not part of CI.
 
@@ -345,7 +355,8 @@ Two users claiming the same invoices at the same moment was checked by hand agai
 
 - The model learned from invented data. Its suggestions on real statements may be worse, so watch the acceptance rate.
 - Approval stops mistakes and simple fraud, not a dishonest admin. An admin can raise the limit or create a second account. Both are written to the history.
-- A customer paying in several transfers just under the limit is not flagged.
+- Split payments are found within 7 days and by name. A payer who waits longer, stays well under the limit on different invoices, or uses unrelated names is not flagged. Raising the limit clears warnings that no longer apply.
+- Some warnings are false alarms. On 40 months of ordinary invented trade it raised 15 warnings for 3,947 payments. Real trade will differ.
 - Excel means `.xlsx`. Old `.xls` files and files with a password must be saved again first. PDF statements are not read.
 - A file must have a row with column names. The formats were tested with invented files, not with real statements from each bank.
 - If a format is changed after some rows were added, uploading the same file again can add those rows twice, because their descriptions differ.

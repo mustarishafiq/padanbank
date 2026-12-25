@@ -7,13 +7,16 @@ import Pager from '../parts/Pager';
 import PairItem from '../parts/PairItem';
 import PairModal from '../parts/PairModal';
 import Rosette from '../parts/Rosette';
-import type { Page, Row } from '../types';
+import SplitModal from '../parts/SplitModal';
+import Steps from '../parts/Steps';
+import type { Page, Row, Split } from '../types';
 
-type Props = { total: { count: number; sen: number }; approval_limit: number; rows: Page<Row> };
+type Props = { total: { count: number; sen: number }; approval_limit: number; split_count: number; splits: Split[]; rows: Page<Row> };
 
-export default function Approvals({ total, approval_limit, rows }: Props) {
+export default function Approvals({ total, approval_limit, split_count, splits, rows }: Props) {
     const [open, setOpen] = useState<Row | null>(null);
-    usePoll(5000, { only: ['total', 'rows', 'to_approve'] });
+    const [split, setSplit] = useState<Split | null>(null);
+    usePoll(5000, { only: ['total', 'rows', 'split_count', 'splits', 'to_approve', 'to_check'] });
 
     return (
         <>
@@ -27,7 +30,27 @@ export default function Approvals({ total, approval_limit, rows }: Props) {
                 </div>
             </section>
 
-            {rows.data.length === 0 ? (
+            {splits.length > 0 && (
+                <section>
+                    <h2 className="sub">Possible split payments</h2>
+                    <p className="lead">One payer, several payments under the limit, and a total above it. Often there is a good reason, so nothing is blocked.</p>
+                    <ul className="splits">
+                        {splits.map((s) => (
+                            <li key={s.id}>
+                                <button className="cover" onClick={() => setSplit(s)} aria-label={`Open the possible split payment from ${s.payer}, ${rm(s.total_sen)}`} />
+                                <p className="title">{s.payer}</p>
+                                <p className="big">{rm(s.total_sen)}</p>
+                                <p className="meta">{plural(s.payments.length, 'payment')} in {plural(s.days, 'day')}</p>
+                                <Steps split={s} />
+                            </li>
+                        ))}
+                    </ul>
+                    {split_count > splits.length && <p className="hint">Showing the {splits.length} largest of {split_count}.</p>}
+                </section>
+            )}
+
+            {splits.length > 0 && rows.data.length > 0 && <h2 className="sub">Large payments</h2>}
+            {rows.data.length === 0 ? (splits.length === 0 &&
                 <div className="none">
                     <p>When someone confirms a large payment, it appears here for a second person.</p>
                     <Link href="/review?tab=certain" className="button">Go to Review</Link>
@@ -40,6 +63,7 @@ export default function Approvals({ total, approval_limit, rows }: Props) {
                 </ul>
             )}
             <Pager page={rows} />
+            {split && <SplitModal split={split} onClose={() => setSplit(null)} />}
             {open && <PairModal row={open} onClose={() => setOpen(null)} />}
         </>
     );

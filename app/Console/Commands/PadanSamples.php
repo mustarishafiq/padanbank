@@ -16,6 +16,7 @@ class PadanSamples extends Command
         @mkdir(base_path('samples'));
         foreach ([1 => 'september', 2 => 'october'] as $month => $name) {
             $data = new DemoDataset((int) $this->option('seed'), $month);
+            $month === 2 && $data->withSplitPayment();
             file_put_contents(base_path("samples/invoices-{$name}.csv"), $data->invoicesCsv());
             file_put_contents(base_path("samples/bank-{$name}.csv"), $data->bankCsv());
         }

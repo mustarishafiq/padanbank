@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Actions\Ledger;
 use App\Actions\LedgerConflict;
+use App\Actions\SplitAlerts;
 use App\Jobs\RefreshSuggestionsJob;
 use App\Models\BankTransaction;
 use App\Models\Pairing;
@@ -108,6 +109,14 @@ class LedgerController extends Controller
         $this->ledger->restore($transaction, $request->user());
 
         return $this->done('Payment returned to review.');
+    }
+
+    public function checkSplit(Request $request, SplitAlerts $splits, int $id): RedirectResponse
+    {
+        $data = $request->validate(['note' => 'required|string|max:200', 'total_sen' => 'required|integer'], ['note.*' => 'Write what you found, in up to 200 characters.']);
+        $splits->check($id, (int) $data['total_sen'], $data['note'], $request->user());
+
+        return back()->with('notice', 'Marked as checked. A new payment from the same payer opens it again.');
     }
 
     private function pairing(int $id): Pairing

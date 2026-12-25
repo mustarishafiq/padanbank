@@ -26,7 +26,7 @@ type Props = {
 export default function Dashboard({ months, month, working, flow, incoming, collection, aging, debtors, invoices, aside }: Props) {
     const { start, stop } = usePoll(working ? 1500 : 10000, { except: ['months', 'month', 'flash'] }, { autoStart: false });
     useEffect(() => { start(); return stop; }, [working]);
-    const { to_approve } = usePage<Shared>().props;
+    const { to_approve, to_check } = usePage<Shared>().props;
 
     if (months.length === 0) {
         return (
@@ -44,7 +44,7 @@ export default function Dashboard({ months, month, working, flow, incoming, coll
 
     const total = statuses.reduce((sum, s) => sum + flow[s.key].sen, 0);
     const rate = invoices.billed ? Math.round((invoices.paid / invoices.billed) * 100) : 0;
-    const next: [string, string] | null = to_approve ? ['/approvals', `Review ${plural(to_approve, 'request')}`] : flow.certain.count ? ['/review?tab=certain', `Confirm ${flow.certain.count} certain`] : flow.review.count ? ['/review?tab=review', `Review ${plural(flow.review.count, 'payment')}`] : null;
+    const next: [string, string] | null = to_approve ? ['/approvals', `Review ${plural(to_approve, 'request')}`] : to_check ? ['/approvals', `Check ${plural(to_check, 'split payment')}`] : flow.certain.count ? ['/review?tab=certain', `Confirm ${flow.certain.count} certain`] : flow.review.count ? ['/review?tab=review', `Review ${plural(flow.review.count, 'payment')}`] : null;
 
     return (
         <>

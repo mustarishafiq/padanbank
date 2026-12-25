@@ -6,6 +6,7 @@ use App\Support\SetAsideReason;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
@@ -35,6 +36,18 @@ class BankTransaction extends Model
     public function returned(): HasOne
     {
         return $this->hasOne(Pairing::class)->ofMany(['id' => 'max'], fn ($q) => $q->where('status', 'rejected')->whereNotNull('return_note'));
+    }
+
+    /** Confirmed, requested or set aside by this person. */
+    public function scopeDecidedBy(Builder $q, User $user): void
+    {
+        $q->where(fn ($q) => $q->where('set_aside_by', $user->id)->orWhereHas('pairings', fn ($p) => $p
+            ->whereIn('status', ['confirmed', 'pending'])->where(fn ($p) => $p->where('decided_by', $user->id)->orWhere('requested_by', $user->id))));
+    }
+
+    public function splitAlerts(): BelongsToMany
+    {
+        return $this->belongsToMany(SplitAlert::class, 'split_alert_payments');
     }
 
     /** Still needs a decision: not confirmed, not waiting for approval and not set aside. */

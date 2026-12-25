@@ -12,7 +12,7 @@ import Rosette from '../parts/Rosette';
 import { glide } from '../parts/Shell';
 import { statuses, type Filter, type Page, type Row, type Tab } from '../types';
 
-type Props = { large: number; waiting: number; approval_limit: number; tab: Tab; filter: Filter; months: string[]; counts: Record<Tab, { count: number; sen: number }>; working: boolean; rows: Page<Row> };
+type Props = { large: number; splits: number; in_split: number; waiting: number; approval_limit: number; tab: Tab; filter: Filter; months: string[]; counts: Record<Tab, { count: number; sen: number }>; working: boolean; rows: Page<Row> };
 
 const order = ['certain', 'review', 'unmatched', 'confirmed'] as const;
 const tabs: { key: Tab; label: string }[] = [...order.map((key) => ({ key, label: statuses.find((s) => s.key === key)!.label })), { key: 'aside', label: 'Set aside' }];
@@ -24,7 +24,7 @@ const empty: Record<Tab, string> = {
     aside: 'No payments set aside yet. Open a payment and choose "Not for an invoice".',
 };
 
-export default function Review({ large, waiting, approval_limit, tab, filter, months, counts, working, rows }: Props) {
+export default function Review({ large, splits, in_split, waiting, approval_limit, tab, filter, months, counts, working, rows }: Props) {
     const [open, setOpen] = useState<Row | null>(null);
     const [bulk, setBulk] = useState(false);
     const [busy, setBusy] = useState(false);
@@ -33,7 +33,7 @@ export default function Review({ large, waiting, approval_limit, tab, filter, mo
     const filtered = filter.q !== '' || filter.month !== '';
 
     // Someone else may be reviewing the same list, and the engine runs in the background.
-    const { start, stop } = usePoll(working ? 1500 : 5000, { only: ['counts', 'rows', 'working', 'large', 'waiting', 'to_approve'] }, { autoStart: false });
+    const { start, stop } = usePoll(working ? 1500 : 5000, { only: ['counts', 'rows', 'working', 'large', 'waiting', 'splits', 'in_split', 'to_approve', 'to_check'] }, { autoStart: false });
     useEffect(() => { start(); return stop; }, [working]);
 
     return (
@@ -49,6 +49,7 @@ export default function Review({ large, waiting, approval_limit, tab, filter, mo
             </div>
 
             {waiting > 0 && <Link href="/approvals" className="notice"><Icon name="wait" /><span>{plural(waiting, 'large payment')} waiting for approval</span><Icon name="next" size={18} /></Link>}
+            {splits > 0 && <Link href="/approvals" className="notice warn"><Icon name="parts" /><span>{plural(splits, 'possible split payment')}</span><Icon name="next" size={18} /></Link>}
             {months.length > 0 && <FilterBar tab={tab} filter={filter} months={months} />}
 
             <nav className="tabs" aria-label="Match status">
@@ -94,6 +95,7 @@ export default function Review({ large, waiting, approval_limit, tab, filter, mo
                     <p className="big">{rm(counts.certain.sen)}</p>
                     {filtered && <p className="callout">Only the {counts.certain.count} in your current filter.</p>}
                     {large > 0 && <p className="callout">{large} of these {large === 1 ? 'is' : 'are'} {rm(approval_limit)} or more, so {large === 1 ? 'it goes' : 'they go'} for approval.</p>}
+                    {in_split > 0 && <p className="callout">{in_split} of these {in_split === 1 ? 'is' : 'are'} part of a possible split payment. The warning stays until a supervisor checks it.</p>}
                     <p>Their invoices are marked as paid, and each payer's name is remembered. You can still undo any of them in the Confirmed tab.</p>
                 </Modal>
             )}

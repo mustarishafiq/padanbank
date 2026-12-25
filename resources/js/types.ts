@@ -32,6 +32,21 @@ export type Row = {
     pairing: Pairing | null;
     aside: { reason: string; note: string | null; by: string } | null;
     returned: { note: string; by: string } | null;
+    /** Part of an open warning about split payments. */
+    split: { sen: number; days: number } | null;
+};
+
+export type Split = {
+    id: number;
+    payer: string;
+    total_sen: number;
+    limit_sen: number;
+    days: number;
+    why: string;
+    payments: Row[];
+    earlier: { count: number; by: string; at: string; note: string } | null;
+    can_check: boolean;
+    mine: boolean;
 };
 
 /** Status in the money flow. */
@@ -47,6 +62,7 @@ export type Shared = {
     user: { id: number; name: string; role: string; can_approve: boolean; is_admin: boolean } | null;
     company: { id: number; name: string } | null;
     to_approve: number;
+    to_check: number;
     flash: { id: string; notice: string | null; problem: string | null } | null;
 };
 

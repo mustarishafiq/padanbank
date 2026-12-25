@@ -244,6 +244,36 @@ th { position: sticky; top: 0; background: var(--sheet); color: var(--soft); fon
 .meta .diff { color: #875a00; font-size: 0.875rem; }
 .do { grid-column: 1 / -1; display: flex; align-items: center; gap: 0.25rem; margin-top: 0.75rem; }
 .do button { position: relative; flex: 1; }
+.split-tag { display: flex; align-items: center; gap: 0.25rem; margin-top: 0.125rem; color: #7a5200; font-size: 0.8125rem; font-weight: 600; }
+.split-tag svg { flex: none; }
+.notice.warn { background: #fff0cd; color: #5f4000; }
+.notice.warn:hover { background: #ffe5a8; }
+
+/* Split payments: every payment stands on the ones before it */
+.splits { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr)); gap: 0.75rem; margin-top: 0.875rem; }
+.splits > li { position: relative; display: flex; flex-direction: column; min-width: 0; padding: 1.125rem; border-radius: 1.25rem; background: var(--sheet); transition: background 0.2s; }
+.splits > li:has(.cover:hover) { background: #f6fbfb; }
+.splits .title { overflow-wrap: anywhere; }
+.splits .big { margin: 0; font-size: 1.75rem; }
+.splits .climb { margin-top: auto; pointer-events: none; }
+.climb { padding-top: 1rem; }
+.climb-plot { position: relative; display: flex; gap: 4px; height: 8.5rem; border-bottom: 1.5px solid #9db3b8; }
+.climb-plot > div { position: relative; flex: 1 1 0; min-width: 0; }
+.climb-plot i { position: absolute; inset-inline: 0; border-radius: 4px; box-shadow: inset 0 0 0 1px #ffffff40; transform-origin: bottom; animation: rise 0.6s var(--spring) backwards; }
+.climb-limit { position: absolute; inset-inline: 0; border-top: 2px dashed var(--ink); animation: fade 0.5s 0.5s backwards; }
+.climb-key { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.5rem; color: var(--soft); font-size: 0.8125rem; font-weight: 600; }
+.climb-key i { width: 1.5rem; border-top: 2px dashed var(--ink); }
+.climb-days.ends small { text-align: left; }
+.climb-days.ends small:last-child { text-align: right; }
+.climb-days { display: flex; gap: 4px; padding-top: 0.25rem; }
+.climb-days small { flex: 1 1 0; min-width: 0; text-align: center; }
+.callout.calm { background: #e6eefc; }
+.part-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.75rem; padding: 0.625rem 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.part-list li:first-child { border-top: 0; }
+.part-list b, .part-list small { display: block; line-height: 1.4; }
+.part-list b { font-weight: 600; }
+.part-list p:last-child { text-align: right; }
+.part-list .dot { width: 0.5rem; height: 0.5rem; margin-right: 0.3125rem; }
 .chev { display: grid; place-items: center; width: 2rem; color: var(--soft); }
 .ring { position: relative; display: grid; place-items: center; flex: none; color: var(--ink); }
 .ring svg:first-child { position: absolute; inset: 0; rotate: -90deg; }

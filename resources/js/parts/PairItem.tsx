@@ -46,6 +46,7 @@ export default function PairItem({ row, onOpen }: { row: Row; onOpen: () => void
                             {p.status === 'pending' && <p className="asked">{p.request!.mine ? 'You requested' : `Requested by ${p.request!.by}`}, {p.request!.at}</p>}
                         </>
                     ) : <p className="meta">No similar invoice found</p>}
+                    {row.split && <p className="split-tag"><Icon name="parts" size={16} />Possible split payment</p>}
                     {row.returned && (state === 'unmatched' || p?.status === 'suggested') && <p className="asked back">Sent back: {row.returned.note}</p>}
                 </div>
                 <div className="do">

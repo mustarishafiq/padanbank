@@ -2,6 +2,7 @@
 
 use App\Actions\LedgerConflict;
 use App\Http\Middleware\HandleInertiaRequests;
+use App\Http\Middleware\StartSession;
 use App\Http\Middleware\UseApiToken;
 use App\Http\Middleware\UseCompany;
 use Illuminate\Foundation\Application;
@@ -10,6 +11,7 @@ use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Middleware\ThrottleRequests;
+use Illuminate\Session\Middleware\StartSession as BaseStartSession;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 
 return Application::configure(basePath: dirname(__DIR__))
@@ -20,7 +22,7 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->web(append: [HandleInertiaRequests::class]);
+        $middleware->web(append: [HandleInertiaRequests::class], replace: [BaseStartSession::class => StartSession::class]);
         // The company must be set before Laravel looks up {transaction}, otherwise RLS hides everything.
         $middleware->prependToPriorityList(before: SubstituteBindings::class, prepend: UseCompany::class);
         $middleware->prependToPriorityList(before: ThrottleRequests::class, prepend: UseApiToken::class); // the rate limit is counted per key

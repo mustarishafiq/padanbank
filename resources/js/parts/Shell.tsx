@@ -30,6 +30,7 @@ export default function Shell({ children }: { children: ReactNode }) {
     const path = url.split('?')[0];
     const user = props.user!;
     const company = props.company!;
+    const waiting = props.to_approve + props.to_check;
     const links = user.is_admin ? [...items, ...admin] : items;
     // Markers share one layoutId, so only one may exist. Two would fade each other out.
     const phone = matchMedia('(max-width: 39.99rem)').matches;
@@ -53,7 +54,7 @@ export default function Shell({ children }: { children: ReactNode }) {
                             {path === href && !(phone && more) && <motion.span layoutId="nav" className="here" transition={glide} />}
                             <Icon name={icon} />
                             <span>{label}</span>
-                            {href === '/approvals' && props.to_approve > 0 && <b className="badge-count"><span className="sr">waiting: </span>{props.to_approve > 99 ? '99+' : props.to_approve}</b>}
+                            {href === '/approvals' && waiting > 0 && <b className="badge-count"><span className="sr">waiting: </span>{waiting > 99 ? '99+' : waiting}</b>}
                         </Link>
                     ))}
                     <button className="phone-more" aria-haspopup="dialog" aria-current={inMore ? 'page' : undefined} onClick={() => setAccount(true)}>

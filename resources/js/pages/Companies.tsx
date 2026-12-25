@@ -5,7 +5,7 @@ import CountUp from '../parts/CountUp';
 import Modal from '../parts/Modal';
 import { shown, type Shared, type Status } from '../types';
 
-type Company = { id: number; name: string; role: string; flow: Record<Status, { count: number; sen: number }>; to_approve: number; owed_sen: number };
+type Company = { id: number; name: string; role: string; flow: Record<Status, { count: number; sen: number }>; to_approve: number; to_check: number; owed_sen: number };
 
 export default function Companies({ companies, can_add }: { companies: Company[]; can_add: boolean }) {
     const { company } = usePage<Shared>().props;
@@ -31,7 +31,7 @@ function Card({ company: c, here }: { company: Company; here: boolean }) {
     const parts = shown((s) => c.flow[s].count > 0).filter((s) => c.flow[s.key].count > 0);
     const total = Object.values(c.flow).reduce((sum, f) => sum + f.sen, 0);
     const left = c.flow.certain.count + c.flow.review.count + c.flow.unmatched.count;
-    const todo = [left > 0 && `${plural(left, 'payment')} to decide`, c.to_approve > 0 && `${c.to_approve} waiting for your approval`].filter(Boolean).join(', ');
+    const todo = [left > 0 && `${plural(left, 'payment')} to decide`, c.to_approve > 0 && `${c.to_approve} waiting for your approval`, c.to_check > 0 && `${plural(c.to_check, 'split payment')} to check`].filter(Boolean).join(', ');
 
     return (
         <li className={here ? 'here-now hero' : undefined}>

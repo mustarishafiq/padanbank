@@ -157,6 +157,22 @@ final class DemoDataset
         }
     }
 
+    /** For the example files: one invoice of RM11,400 paid in three parts, each just under the demo limit of RM4,000. */
+    public function withSplitPayment(): self
+    {
+        $last = end($this->invoices);
+        $number = 'INV-'.((int) substr($last['number'], 4) + 1);
+        $this->invoices[] = ['number' => $number, 'customer' => 'Perabot Melati Gemilang Enterprise', 'date' => '2026-10-07', 'amount' => 1_140_000];
+        foreach (['2026-10-12' => 390_000, '2026-10-14' => 380_000, '2026-10-16' => 370_000] as $date => $sen) {
+            $this->transactions[] = [
+                'date' => $date, 'description' => 'DUITNOW PERABOT MELATI GEMILANG', 'reference' => (string) (71_000_000 + $sen), 'amount' => $sen, 'truth' => [$number],
+            ];
+        }
+        usort($this->transactions, fn ($a, $b) => [$a['date'], $a['reference']] <=> [$b['date'], $b['reference']]);
+
+        return $this;
+    }
+
     public function invoicesCsv(): string
     {
         return self::csv(['Invoice No', 'Customer', 'Date', 'Amount'], array_map(fn ($i) => [
