@@ -3,9 +3,11 @@
 namespace App\Jobs;
 
 use App\Actions\RefreshSuggestions;
-use App\Import\CsvReader;
+use App\Import\SheetFile;
+use App\Import\TableReader;
 use App\Models\BankTransaction;
 use App\Models\Import;
+use App\Models\ImportFormat;
 use App\Models\Invoice;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
@@ -31,12 +33,27 @@ class ProcessImport implements ShouldQueue
         $import->update(['status' => 'reading']);
 
         try {
-            $file = CsvReader::read(Storage::get($import->path), $import->kind);
+            $formats = ImportFormat::where('kind', $import->kind)->get()->keyBy('signature');
+            $found = TableReader::find(SheetFile::open(Storage::path($import->path)), $import->kind, $formats->map->layout()->all());
+            if ($found === null || $found->question !== null) {
+                // The file is kept until a person has checked the columns, for one day at most.
+                $import->update(['status' => 'columns', 'question' => $found->question ?? 'The column names in this file are new.']);
+                DropWaitingFile::later($import);
+
+                return;
+            }
+            $file = TableReader::read($found->tables, $found->layout);
         } catch (InvalidArgumentException $e) {
             $this->finish(['status' => 'failed', 'failure' => $e->getMessage()]);
 
             return;
         }
+
+        if ($format = $formats->get($found->signature)) {
+            $format->increment('uses');
+        }
+        $ignored = $found->ignored === [] ? null : 'Sheets not read, because their columns are different: '.implode(', ', $found->ignored).'.';
+        $import->update(['format' => $format?->name, 'note' => trim("{$file['note']} {$ignored}") ?: null]);
 
         $errors = $file['errors'];
         $rows = $import->kind === 'bank' ? $this->bankRows($file['rows']) : $this->invoiceRows($file['rows'], $errors);

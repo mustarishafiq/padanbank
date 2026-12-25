@@ -53,6 +53,12 @@ Open invoices are listed with the closest balance first. The bar shows how much 
 
 ![Invoice picker](docs/screenshots/pick-invoice.png)
 
+### Any bank, any column names
+
+Every bank names its columns differently, so there is no fixed list of supported banks. Known names are read straight away. For anything else, PadanBank guesses, shows what it would read, and asks once. The answer is saved for the next file with the same header row.
+
+![Match the columns](docs/screenshots/columns.png)
+
 ### Close a small difference
 
 A customer pays RM3,427.81 for an RM3,429.81 invoice because the bank took a fee. Up to RM2.00 can be closed in one tick. Anything larger stays open as debt.
@@ -105,7 +111,7 @@ Works from 320px wide. The same dialog is a popup on desktop, a side panel on ta
 <details>
 <summary>More screens: upload, learned names, history, people, sign in</summary>
 
-**Upload.** Drag in a CSV and watch its progress. Bad rows are reported by row number.
+**Upload.** Drag in a CSV or Excel file and watch its progress. Bad rows are reported by row number, and saved formats are listed.
 ![Upload](docs/screenshots/upload.png)
 
 **Learned names.** Which payer name belongs to which customer, and how often that was confirmed.
@@ -134,8 +140,9 @@ Open http://localhost:8000. Pick a demo account on the sign-in page (password `p
 1. **Upload**: add `samples/invoices-september.csv`, then `samples/bank-september.csv`.
 2. **Review > Certain**: confirm all. Some of the remaining payments soon become certain too, because their payer names are now known.
 3. Upload the same bank file again. It adds 0 rows.
-4. The demo limit is RM4,000, so a few of those payments are now waiting under **Approvals**. Sign in as Badrul in another browser and approve one.
-5. Switch to **Butik Seri Laut** at the top left. It already has data, and Badrul is only staff there.
+4. Try a file it has never seen: add `samples/invoices-october.csv`, then `samples/bank-october.xlsx`. Check the suggested columns and save. Then upload `samples/bank-october.csv`, the same statement as CSV. It adds 0 rows.
+5. The demo limit is RM4,000, so a few of those payments are now waiting under **Approvals**. Sign in as Badrul in another browser and approve one.
+6. Switch to **Butik Seri Laut** at the top left. It already has data, and Badrul is only staff there.
 
 All sample companies and people are invented. The Docker setup is for demos: its passwords are public and it uses PHP's built-in server.
 
@@ -159,7 +166,7 @@ The database user must not be a superuser, because PostgreSQL skips row-level se
 
 **Upgrading from an earlier version?** The old Docker setup used a superuser. Run `docker compose down -v` first. This deletes the demo data.
 
-CSV files can use English or Malay column names. Databases from the earlier Malay version are converted by a migration, but history entries already written stay in Malay.
+Databases from the earlier Malay version are converted by a migration, but history entries already written stay in Malay.
 
 ## How a match is scored
 
@@ -262,9 +269,11 @@ Full reference, with signature check: [docs/API.md](docs/API.md)
 
 ```mermaid
 flowchart LR
-    CSV[CSV upload] --> Q[Queue worker]
+    CSV[CSV or Excel upload] --> Q[Queue worker]
     API[API] --> DB
-    Q --> R[CsvReader<br/>validate and fingerprint]
+    Q --> R[TableReader<br/>validate and fingerprint]
+    R -.->|new column names| P[A person matches<br/>the columns once]
+    P -.-> Q
     R --> DB[(PostgreSQL)]
     DB --> E[MatchingEngine<br/>pure PHP]
     E --> S[Suggestions]
@@ -278,7 +287,7 @@ flowchart LR
     L -->|invoice paid| W[Webhook queue<br/>signed, retried]
 ```
 
-1. An upload is queued, read, checked and stored. The original file is then deleted, because it holds bank data.
+1. An upload is queued, read, checked and stored. The original file is then deleted, because it holds bank data. A file waiting for its columns is kept for a day at most.
 2. The engine collects candidates by invoice number, amount and name, scores them, then assigns from the highest score down. An invoice is never suggested for two payments.
 3. Each decision goes through `Ledger`, which updates balances, the learned names and the audit log in one database transaction.
 4. The engine runs again, since every decision teaches it something.
@@ -287,6 +296,8 @@ flowchart LR
 
 - **Money is integer sen.** No floats in any calculation. Unclear input such as `1.300,50` is refused, not guessed.
 - **Uploads are idempotent.** Each bank row has a fingerprint with a unique index. Two genuinely identical payments in one file are both kept.
+- **Doubt is a question, not a guess.** If nothing tells money in from money out, or dates only make sense with the month first, the file waits for a person. Silently wrong is worse than slow.
+- **The Excel reader is small and has limits.** It reads values only. It counts the bytes it really unpacks, refuses document types and entities, and refuses files that are cut off. A test unpacks a 44 MB sheet from a tiny zip and checks that memory stays low.
 - **Two people can work at once.** Rows are locked in a fixed order (payment, invoices by id, match). The slower person gets a message, not a double payment.
 - **The database is the last guard.** Constraints forbid paying more than an invoice's total, confirming two matches for one payment, or approving your own request.
 - **An approval checks everything again.** Balances may have changed since the request, so approving runs the same checks as confirming. Roles are read from the database at that moment, not from the session.
@@ -307,7 +318,10 @@ flowchart LR
 | `app/Support/WebhookTarget.php` | Blocks internal addresses |
 | `app/Actions/RefreshSuggestions.php` | Runs the engine and replaces old suggestions |
 | `app/Learning`, `resources/model` | Models, the experiment, and its saved results |
-| `app/Import`, `app/Jobs` | CSV reading and background processing |
+| `app/Import/TableReader.php` | Finds the columns and reads the rows, for CSV and Excel alike |
+| `app/Import/Xlsx.php` | Excel reader with fixed limits |
+| `app/Http/Controllers/ColumnsController.php` | Preview, save and remove file formats |
+| `app/Jobs` | Background processing |
 | `app/Demo` | Data generator and benchmark |
 | `app/Http/Controllers/DashboardController.php` | Dashboard figures, summed in PostgreSQL |
 | `resources/js/charts` | Hand-written SVG charts, each with a table view |
@@ -321,7 +335,7 @@ php artisan padan:benchmark
 php artisan padan:train      # optional, rewrites resources/model
 ```
 
-96 tests cover company separation, the API, webhooks, matching rules, CSV parsing, money handling, part payments, small write-offs, set-aside payments, approvals, roles, model suggestions, search, undo, stale decisions, dashboard sums and Excel formula injection. Tests fail the build if the rules or the model lose accuracy. CI also runs type checks, the frontend build and code style.
+129 tests cover company separation, the API, webhooks, matching rules, CSV and Excel reading, saved formats, money handling, part payments, small write-offs, set-aside payments, approvals, roles, model suggestions, search, undo, stale decisions, dashboard sums and Excel formula injection. Tests fail the build if the rules or the model lose accuracy. CI also runs type checks, the frontend build and code style.
 
 Two users claiming the same invoices at the same moment was checked by hand against a running server: 8 rounds, one winner each time, no double payment. The same was done with one person confirming a payment while another set it aside. That check is not part of CI.
 
@@ -330,16 +344,18 @@ Two users claiming the same invoices at the same moment was checked by hand agai
 - The model learned from invented data. Its suggestions on real statements may be worse, so watch the acceptance rate.
 - Approval stops mistakes and simple fraud, not a dishonest admin. An admin can raise the limit or create a second account. Both are written to the history.
 - A customer paying in several transfers just under the limit is not flagged.
-- Uploads are CSV only. The API accepts invoices, not bank payments.
+- Excel means `.xlsx`. Old `.xls` files and files with a password must be saved again first. PDF statements are not read.
+- A file must have a row with column names. The formats were tested with invented files, not with real statements from each bank.
+- If a format is changed after some rows were added, uploading the same file again can add those rows twice, because their descriptions differ.
+- The API accepts invoices, not bank payments.
 - The current company is set per database connection, so a pooler such as PgBouncer must run in session mode.
 - Adding someone who already has an account gives them access at once. They are not asked first.
 - A webhook receiver can get the same message twice, or late. Each one has an id and a sequence number for that.
 - The two lists refresh by polling, not WebSocket.
-- `openspout` has an advisory about *reading* crafted files. This app only writes with it. The fixed release needs PHP 8.4.
+- `openspout` has an advisory about *reading* crafted files. This app only writes with it, and reads with its own reader. The fixed release needs PHP 8.4.
 
 ## Next
 
-- Read Excel files and specific bank formats.
 - Retrain the model on real decisions once there are enough of them.
 
 ## License

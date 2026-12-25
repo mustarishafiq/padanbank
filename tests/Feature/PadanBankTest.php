@@ -8,10 +8,12 @@ use App\Demo\DemoDataset;
 use App\Export\ReconciliationWorkbook;
 use App\Models\AuditLog;
 use App\Models\BankTransaction;
+use App\Models\Import;
 use App\Models\Invoice;
 use App\Models\Pairing;
 use App\Models\PayerAlias;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 use ZipArchive;
@@ -61,11 +63,11 @@ class PadanBankTest extends TestCase
         $this->assertSame(5000, Invoice::oldest('id')->first()->amount_sen);
     }
 
-    public function test_wrong_file_fails_with_a_reason(): void
+    public function test_wrong_file_is_refused_at_once(): void
     {
-        $import = $this->upload('bank', "what,this\n1,2\n");
-        $this->assertSame('failed', $import->status);
-        $this->assertStringContainsString('Columns not found', $import->failure);
+        $file = UploadedFile::fake()->createWithContent('statement.xls', '<html><table></table></html>');
+        $this->actingAs($this->user)->post('/upload', ['kind' => 'bank', 'file' => $file])->assertSessionHasErrors('file');
+        $this->assertSame(0, Import::count());
     }
 
     public function test_confirm_pays_invoice_learns_name_and_lifts_the_next_payment(): void

@@ -20,7 +20,8 @@ const admin: Item[] = [
     { href: '/people', label: 'People', icon: 'team', more: true },
     { href: '/integrations', label: 'Integrations', icon: 'plug', more: true },
 ];
-const spring = { type: 'spring', stiffness: 420, damping: 36 } as const;
+/** Not a spring: motion 15.0.3 can crash the page when a spring between two places is interrupted. */
+export const glide = { type: 'tween', duration: 0.4, ease: [0.16, 1, 0.3, 1] } as const;
 
 /** Phone: a bottom bar, with less used pages in the "More" panel. Tablet: an icon rail. Desktop: the full menu. */
 export default function Shell({ children }: { children: ReactNode }) {
@@ -49,14 +50,14 @@ export default function Shell({ children }: { children: ReactNode }) {
                 <nav aria-label="Main">
                     {links.map(({ href, label, icon, more }) => (
                         <Link key={href} href={href} className={more ? 'more' : undefined} aria-current={path === href ? 'page' : undefined}>
-                            {path === href && !(phone && more) && <motion.span layoutId="nav" className="here" transition={spring} />}
+                            {path === href && !(phone && more) && <motion.span layoutId="nav" className="here" transition={glide} />}
                             <Icon name={icon} />
                             <span>{label}</span>
                             {href === '/approvals' && props.to_approve > 0 && <b className="badge-count"><span className="sr">waiting: </span>{props.to_approve > 99 ? '99+' : props.to_approve}</b>}
                         </Link>
                     ))}
                     <button className="phone-more" aria-haspopup="dialog" aria-current={inMore ? 'page' : undefined} onClick={() => setAccount(true)}>
-                        {inMore && phone && <motion.span layoutId="nav" className="here" transition={spring} />}
+                        {inMore && phone && <motion.span layoutId="nav" className="here" transition={glide} />}
                         <Icon name="more" /><span>More</span>
                     </button>
                 </nav>

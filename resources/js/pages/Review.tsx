@@ -9,6 +9,7 @@ import Pager from '../parts/Pager';
 import PairItem from '../parts/PairItem';
 import PairModal from '../parts/PairModal';
 import Rosette from '../parts/Rosette';
+import { glide } from '../parts/Shell';
 import { statuses, type Filter, type Page, type Row, type Tab } from '../types';
 
 type Props = { large: number; waiting: number; approval_limit: number; tab: Tab; filter: Filter; months: string[]; counts: Record<Tab, { count: number; sen: number }>; working: boolean; rows: Page<Row> };
@@ -53,7 +54,7 @@ export default function Review({ large, waiting, approval_limit, tab, filter, mo
             <nav className="tabs" aria-label="Match status">
                 {tabs.map(({ key, label }) => (
                     <Link key={key} href={reviewUrl(key, filter)} preserveScroll preserveState className={key} aria-current={tab === key ? 'page' : undefined}>
-                        {tab === key && <motion.span layoutId="tab" className="here" transition={{ type: 'spring', stiffness: 420, damping: 36 }} />}
+                        {tab === key && <motion.span layoutId="tab" className="here" transition={glide} />}
                         <b>{counts[key].count}</b>
                         <span><i className="dot" />{label}</span>
                     </Link>

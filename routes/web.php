@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AccuracyController;
+use App\Http\Controllers\ColumnsController;
 use App\Http\Controllers\CompanyController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ImportController;
@@ -31,6 +32,10 @@ Route::middleware(['auth', UseCompany::class])->group(function () {
 
     Route::get('/upload', [ImportController::class, 'index']);
     Route::post('/upload', [ImportController::class, 'store'])->middleware('throttle:20,1');
+    Route::get('/upload/{import}/columns', [ColumnsController::class, 'show']);
+    Route::post('/upload/{import}/columns', [ColumnsController::class, 'store']);
+    Route::post('/upload/{import}/discard', [ColumnsController::class, 'discard']);
+    Route::post('/formats/{format}/forget', [ColumnsController::class, 'forget']);
 
     Route::post('/matches/confirm-all', [LedgerController::class, 'confirmAll']);
     // Two people may act on the same row; an id that is gone is treated as a conflict, not a 404.

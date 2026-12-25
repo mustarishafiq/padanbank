@@ -3,6 +3,11 @@
 namespace App\Demo;
 
 use App\Support\Money;
+use DateTimeImmutable;
+use OpenSpout\Common\Entity\Cell;
+use OpenSpout\Common\Entity\Row;
+use OpenSpout\Common\Entity\Style\Style;
+use OpenSpout\Writer\XLSX\Writer;
 use Random\Engine\Mt19937;
 use Random\Randomizer;
 
@@ -161,12 +166,44 @@ final class DemoDataset
 
     public function bankCsv(): string
     {
+        return self::csv(['Date', 'Description', 'Reference', 'Debit', 'Credit'], $this->statement());
+    }
+
+    /**
+     * The same payments as bankCsv(), the way another bank might write them: real Excel dates, a description
+     * in two columns, one amount column with a D/C mark, account details above, and a second sheet.
+     */
+    public function bankXlsx(string $path): void
+    {
+        $day = fn (string $dmy) => new DateTimeImmutable(implode('-', array_reverse(explode('/', $dmy))));
+        $rows = $this->statement();
+        $book = new Writer;
+        $book->openToFile($path);
+        $book->getCurrentSheet()->setName('Transactions');
+        foreach ([['Account activity'], ['Account holder', 'Kedai Harapan'], ['Period', $rows[0][0].' to '.end($rows)[0]], [], ['Txn Dt', 'Particulars', 'Further Particulars', 'Doc Ref', 'D/C', 'Amt (RM)']] as $line) {
+            $book->addRow(Row::fromValues($line));
+        }
+        foreach ($rows as [$date, $text, $reference, $debit, $credit]) {
+            [$method, $payer] = [...explode(' ', $text, 2), ''];
+            $book->addRow(new Row([
+                new Cell\DateTimeCell($day($date), (new Style)->withFormat('dd-mmm-yyyy')), Cell::fromValue($method), Cell::fromValue($payer), Cell::fromValue($reference),
+                Cell::fromValue($credit === '' ? 'D' : 'C'), new Cell\NumericCell(Money::parse($credit ?: $debit) / 100, (new Style)->withFormat('#,##0.00')),
+            ]));
+        }
+        $book->addNewSheetAndMakeItCurrent()->setName('Summary');
+        $book->addRow(Row::fromValues(['Transactions', count($rows)]));
+        $book->close();
+    }
+
+    /** @return list<list<string>> date, description, reference, debit, credit */
+    private function statement(): array
+    {
         $rows = array_map(fn ($t) => [self::dmy($t['date']), $t['description'], $t['reference'], '', substr(Money::format($t['amount']), 2)], $this->transactions);
         // Real statements also list money going out, which must be skipped.
         array_splice($rows, 3, 0, [[$rows[3][0], 'BIL ELEKTRIK', '90000001', '412.35', '']]);
         array_splice($rows, 9, 0, [[$rows[9][0], 'CAJ PERKHIDMATAN', '90000002', '10.00', '']]);
 
-        return self::csv(['Date', 'Description', 'Reference', 'Debit', 'Credit'], $rows);
+        return $rows;
     }
 
     private static function dmy(string $date): string

@@ -9,7 +9,7 @@ class PadanSamples extends Command
 {
     protected $signature = 'padan:samples {--seed=7}';
 
-    protected $description = 'Generate the example CSV files in samples/';
+    protected $description = 'Generate the example files in samples/';
 
     public function handle(): int
     {
@@ -19,7 +19,8 @@ class PadanSamples extends Command
             file_put_contents(base_path("samples/invoices-{$name}.csv"), $data->invoicesCsv());
             file_put_contents(base_path("samples/bank-{$name}.csv"), $data->bankCsv());
         }
-        $this->info('Four files written to samples/.');
+        $data->bankXlsx(base_path('samples/bank-october.xlsx'));
+        $this->info('Five files written to samples/.');
 
         return self::SUCCESS;
     }
