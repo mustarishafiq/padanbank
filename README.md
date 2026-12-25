@@ -160,6 +160,7 @@ The database user must not be a superuser, because PostgreSQL skips row-level se
 **Upgrading from an earlier version?** The old Docker setup used a superuser. Run `docker compose down -v` first. This deletes the demo data.
 
 CSV files can use English or Malay column names. Databases from the earlier Malay version are converted by a migration, but history entries already written stay in Malay.
+
 ## How a match is scored
 
 | Clue | Points |
