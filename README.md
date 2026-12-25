@@ -1,22 +1,102 @@
 # PadanBank
 
-Matches incoming bank payments to unpaid invoices, and explains every match.
+[![CI](https://github.com/mustarishafiq/padanbank/actions/workflows/ci.yml/badge.svg)](https://github.com/mustarishafiq/padanbank/actions/workflows/ci.yml)
 
-Bank statements are messy: names are cut off, people pay from personal accounts, one transfer covers three invoices. PadanBank scores each possible match, sorts payments into **certain**, **needs review** and **no match**, and learns from every confirmation. A person always makes the final decision.
+**Find out who paid which invoice.** PadanBank matches incoming bank payments to unpaid invoices, explains every match, and learns from each confirmation.
 
-![Dashboard](docs/ringkasan.png)
+![PadanBank in use](docs/screenshots/demo.gif)
 
-| Desktop: popup | Tablet: side panel | Phone: bottom panel |
+**Stack:** Laravel 13, PHP 8.3, PostgreSQL 16, Inertia, React 19, TypeScript, Motion, Docker, GitHub Actions. The interface is in Malay.
+
+[The problem](#the-problem), [Screens](#screens), [Run it](#run-it), [Scoring](#how-a-match-is-scored), [Accuracy](#accuracy), [Architecture](#architecture), [Engineering decisions](#engineering-decisions)
+
+## The problem
+
+Someone in accounts opens the bank statement, opens the invoice list, and checks line by line who has paid. The data makes that slow:
+
+| Bank statement says | The invoice says | Why it is hard |
 |---|---|---|
-| ![Desktop](docs/desktop.png) | ![Tablet](docs/tablet.png) | ![Phone](docs/telefon.png) |
+| `IBG ALI BIN ABU RM500` | Syarikat Ali Enterprise, RM500 | Paid from a personal account |
+| `TRF INV1023 1024 RM1,300` | RM800 and RM500 | One payment, two invoices |
+| `TRF FARMASI HARAPAN ENTE` | Farmasi Harapan Enterprise | The bank cut the name off |
+| `DUITNOW SITI RM299` | RM300 | Amount is slightly short |
+
+PadanBank sorts each payment into one of three groups, and a person makes the final decision:
+
+- **Certain** (*Pasti*): strong clues, exact amount, no close rival. Can be confirmed in bulk.
+- **Needs review** (*Perlu semak*): a likely match, with the reasons shown.
+- **No match** (*Tiada padanan*): nothing similar enough. Search and pick invoices by hand.
+
+## Screens
+
+### Dashboard
+
+Money flows from the total into each status, drawn as fine lines like the engraving on a banknote. More money means more lines. Below it: weekly income, invoices billed against collected, the age of unpaid balances, and the customers who owe most. Every chart can be switched to a table, and the whole page filters by month.
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+### Review
+
+One row per payment: the bank line on the left, the suggested invoice on the right, and the score between them.
+
+![Review list](docs/screenshots/review.png)
+
+### Why this match?
+
+Each clue adds points toward the 80 needed to be certain. Here one payment covers two invoices.
+
+![Match details](docs/screenshots/match-desktop.png)
+
+### Pick invoices by hand
+
+Open invoices are listed with the closest balance first. The bar shows how much of the payment is covered. Part payments are allowed, and the rest of the invoice stays open.
+
+![Invoice picker](docs/screenshots/pick-invoice.png)
+
+### Phone and tablet
+
+Works from 320px wide. The same dialog is a popup on desktop, a side panel on tablet, and a bottom panel on phone that can be dragged down to close.
+
+| Phone dashboard | Phone review | Phone panel |
+|---|---|---|
+| ![Phone dashboard](docs/screenshots/phone-dashboard.png) | ![Phone review](docs/screenshots/phone-review.png) | ![Phone panel](docs/screenshots/phone-panel.png) |
+
+| Tablet dashboard | Tablet side panel |
+|---|---|
+| ![Tablet dashboard](docs/screenshots/tablet-dashboard.png) | ![Tablet panel](docs/screenshots/tablet-panel.png) |
+
+<details>
+<summary>More screens: upload, learned names, history, sign in</summary>
+
+**Upload.** Drag in a CSV and watch its progress. Bad rows are reported by row number.
+![Upload](docs/screenshots/upload.png)
+
+**Learned names.** Which payer name belongs to which customer, and how often that was confirmed.
+![Learned names](docs/screenshots/names.png)
+
+**History.** Who decided what, and when.
+![History](docs/screenshots/history.png)
+
+**Sign in.**
+![Sign in](docs/screenshots/login.png)
+</details>
 
 ## Run it
 
 ```sh
+git clone https://github.com/mustarishafiq/padanbank.git
+cd padanbank
 docker compose up --build
 ```
 
-Open http://localhost:8000 and sign in (the demo account is filled in). Upload `samples/invois-september.csv`, then `samples/bank-september.csv`. All sample companies and people are invented.
+Open http://localhost:8000. The demo account is already filled in. Then:
+
+1. **Muat naik**: upload `samples/invois-september.csv`, then `samples/bank-september.csv`.
+2. **Semakan > Pasti**: confirm all. Some of the remaining payments soon become certain too, because their payer names are now known.
+3. Upload the same bank file again. It adds 0 rows.
+4. Sign in as `badrul@contoh.test` (password `padanbank`) in another browser, and try to confirm the same payment twice.
+
+All sample companies and people are invented. The Docker setup is for demos: its passwords are public and it uses PHP's built-in server.
 
 <details>
 <summary>Without Docker</summary>
@@ -33,7 +113,6 @@ php artisan serve          # terminal 1
 php artisan queue:work     # terminal 2
 ```
 </details>
-
 ## How a match is scored
 
 | Clue | Points |
@@ -61,6 +140,27 @@ This is a rule-based scorer, not machine learning. For money, each decision must
 
 **Read this with care.** The data is synthetic and I wrote its generator, so real statements will behave differently. It includes truncated names, typos, short and split payments, duplicate payments and wrong invoice numbers. The second row assumes every first-month confirmation was right.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    CSV[CSV upload] --> Q[Queue worker]
+    Q --> R[CsvReader<br/>validate and fingerprint]
+    R --> DB[(PostgreSQL)]
+    DB --> E[MatchingEngine<br/>pure PHP]
+    E --> S[Suggestions]
+    S --> DB
+    DB --> UI[React screens]
+    UI -->|confirm, reject, undo| L[Ledger<br/>locks and audit log]
+    L --> DB
+    L -->|new facts| E
+```
+
+1. An upload is queued, read, checked and stored. The original file is then deleted, because it holds bank data.
+2. The engine collects candidates by invoice number, amount and name, scores them, then assigns from the highest score down. An invoice is never suggested for two payments.
+3. Each decision goes through `Ledger`, which updates balances, the learned names and the audit log in one database transaction.
+4. The engine runs again, since every decision teaches it something.
+
 ## Engineering decisions
 
 - **Money is integer sen.** No floats in any calculation. Unclear input such as `1.300,50` is refused, not guessed.
@@ -84,7 +184,16 @@ This is a rule-based scorer, not machine learning. For money, each decision must
 | `resources/js/charts` | Hand-written SVG charts, each with a table view |
 | `resources/js/pages`, `parts` | React screens |
 
-Stack: Laravel 13, Inertia, React, TypeScript, Motion, PostgreSQL. Works from 320px wide, and respects reduced-motion settings.
+## Tests
+
+```sh
+php artisan test
+php artisan padan:benchmark
+```
+
+41 tests cover matching rules, CSV parsing, money handling, part payments, undo, stale decisions, dashboard sums and Excel formula injection. One test fails the build if accuracy drops. CI also runs type checks, the frontend build and code style.
+
+Two users claiming the same invoices at the same moment was checked by hand against a running server: 8 rounds, one winner each time, no double payment. That check is not part of CI.
 
 ## Known limits
 
@@ -92,3 +201,9 @@ Stack: Laravel 13, Inertia, React, TypeScript, Motion, PostgreSQL. Works from 32
 - The two lists refresh by polling, not WebSocket.
 - A payment that belongs to no invoice cannot be set aside yet.
 - `openspout` has an advisory about *reading* crafted files. This app only writes with it. The fixed release needs PHP 8.4.
+
+## Next
+
+- Set aside payments that are not for an invoice.
+- Read Excel files and specific bank formats.
+- Try a small machine learning model, and keep it only if it beats the rules on the same benchmark.
