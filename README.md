@@ -6,6 +6,8 @@
 
 ![PadanBank in use](docs/screenshots/demo.gif)
 
+[Watch the full demo](docs/demo.mp4) (71 seconds), which also shows a supervisor approving a large payment.
+
 **Stack:** Laravel 13, PHP 8.3 (including the machine learning), PostgreSQL 16, Inertia, React 19, TypeScript, Motion, Docker, GitHub Actions.
 
 [The problem](#the-problem), [Screens](#screens), [Run it](#run-it), [Scoring](#how-a-match-is-scored), [Accuracy](#accuracy), [Machine learning](#does-machine-learning-help), [Many companies](#keeping-companies-apart), [API](#api-and-webhook), [Architecture](#architecture), [Engineering decisions](#engineering-decisions)
