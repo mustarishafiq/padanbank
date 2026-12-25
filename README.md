@@ -218,3 +218,7 @@ Two users claiming the same invoices at the same moment was checked by hand agai
 - Put a demo online, with uploads limited and data reset every night.
 - Read Excel files and specific bank formats.
 - Try a small machine learning model, and keep it only if it beats the rules on the same benchmark.
+
+## License
+
+[MIT](LICENSE)
