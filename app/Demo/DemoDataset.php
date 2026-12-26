@@ -211,6 +211,20 @@ final class DemoDataset
         $book->close();
     }
 
+    /** The same payments again as a PDF statement, with a running balance. */
+    public function bankPdf(): string
+    {
+        $balance = 2_500_000;
+        $money = fn (int $sen) => substr(Money::format($sen), 2);
+        $rows = [['', 'Opening balance', '', '', '', $money($balance)]];
+        foreach ($this->statement() as $row) {
+            $balance += $row[4] === '' ? -Money::parse($row[3]) : Money::parse($row[4]);
+            $rows[] = [...$row, $money($balance)];
+        }
+
+        return StatementPdf::draw($rows, 'Kedai Harapan', $rows[1][0].' to '.end($rows)[0]);
+    }
+
     /** @return list<list<string>> date, description, reference, debit, credit */
     private function statement(): array
     {

@@ -1,16 +1,17 @@
 import { Head, router, useForm } from '@inertiajs/react';
-import { useState, type CSSProperties, type FormEvent } from 'react';
+import { useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import { plural, rm } from '../money';
 import Icon from '../parts/Icon';
 import Modal from '../parts/Modal';
 
-type Values = { approval_limit_sen: number; split_needs_approval: boolean; split_days: number; split_near_percent: number; write_off_limit_sen: number; set_aside_reasons: string[] };
-type Props = { settings: Values; approvers: number; ranges: { days: [number, number]; near: [number, number]; write_off: number } };
-type Open = 'limit' | 'split' | 'balance' | 'reasons' | null;
+type Values = { approval_limit_sen: number; split_needs_approval: boolean; split_days: number; split_near_percent: number; write_off_limit_sen: number; set_aside_reasons: string[]; payment_terms_days: number; reminder_gap_days: number; reminder_messages: string[] };
+type Props = { settings: Values; approvers: number; ranges: { days: [number, number]; near: [number, number]; write_off: number; terms: [number, number]; gap: [number, number] }; places: string[] };
+type Open = 'limit' | 'split' | 'balance' | 'reasons' | 'times' | 'messages' | null;
 
+const tones = ['Friendly', 'Firm', 'Final'];
 const ringgit = (sen: number) => rm(sen).replace('RM', '');
 
-export default function Settings({ settings: s, approvers, ranges }: Props) {
+export default function Settings({ settings: s, approvers, ranges, places }: Props) {
     const [open, setOpen] = useState<Open>(null);
     const [busy, setBusy] = useState(false);
     const close = () => setOpen(null);
@@ -70,6 +71,27 @@ export default function Settings({ settings: s, approvers, ranges }: Props) {
                 </section>
             </div>
 
+            <div className="rule-pair">
+                <section className="rule corner">
+                    <div>
+                        <h2>Overdue invoices</h2>
+                        <p className="big">{plural(s.payment_terms_days, 'day')}</p>
+                        <p>An invoice is overdue this long after its date. After a reminder, the customer comes back to the list in {plural(s.reminder_gap_days, 'day')}.</p>
+                    </div>
+                    <button onClick={() => setOpen('times')} aria-label="Change when invoices are overdue">Change</button>
+                </section>
+                <section className="rule corner">
+                    <div>
+                        <h2>Reminder messages</h2>
+                        <p>One for each tone. You can still edit every reminder before you send it.</p>
+                    </div>
+                    <ul className="tags">{tones.map((t) => <li key={t}>{t}</li>)}</ul>
+                    <button onClick={() => setOpen('messages')} aria-label="Change reminder messages">Change</button>
+                </section>
+            </div>
+
+            {open === 'times' && <Times settings={s} ranges={ranges} onClose={close} />}
+            {open === 'messages' && <Messages list={s.reminder_messages} places={places} onClose={close} />}
             {open === 'limit' && <Amount title="Change approval limit" field="approval_limit" sen={s.approval_limit_sen} hint="Requests already waiting do not change." onClose={close} />}
             {open === 'balance' && <Amount title="Change small balances" field="write_off_limit" sen={s.write_off_limit_sen} hint={`From 0 to ${rm(ranges.write_off)}. Enter 0 to turn this off.`} onClose={close} />}
             {open === 'split' && <Split settings={s} ranges={ranges} onClose={close} />}
@@ -95,8 +117,6 @@ function Split({ settings, ranges, onClose }: { settings: Values; ranges: Props[
     const form = useForm({ split_days: settings.split_days, split_near_percent: settings.split_near_percent });
     const { split_days: days, split_near_percent: near } = form.data;
     const from = Math.ceil((settings.approval_limit_sen * near) / 100);
-    const fill = (value: number, [min, max]: [number, number]) => ({ '--at': `${((value - min) / (max - min)) * 100}%` }) as CSSProperties;
-
     return (
         <Modal title="Find split payments" onClose={onClose} footer={<button className="primary" form="split" disabled={form.processing || !form.isDirty}>Save</button>}>
             <form id="split" className="stack" onSubmit={(e) => { e.preventDefault(); form.post('/settings', { preserveScroll: true, onSuccess: onClose }); }}>
@@ -113,6 +133,67 @@ function Split({ settings, ranges, onClose }: { settings: Values; ranges: Props[
                 <p className="callout">A warning appears when one payer sends two payments from {rm(from)} up to just under {rm(settings.approval_limit_sen)} within {plural(days, 'day')}. Several payments for one invoice also count.</p>
                 {(form.errors.split_days || form.errors.split_near_percent) && <p className="problem" role="alert">{form.errors.split_days ?? form.errors.split_near_percent}</p>}
                 <p className="hint">A longer period or a lower share finds more, and also gives more false alarms.</p>
+            </form>
+        </Modal>
+    );
+}
+
+const fill = (value: number, [min, max]: [number, number]) => ({ '--at': `${((value - min) / (max - min)) * 100}%` }) as CSSProperties;
+
+function Times({ settings, ranges, onClose }: { settings: Values; ranges: Props['ranges']; onClose: () => void }) {
+    const form = useForm({ payment_terms_days: settings.payment_terms_days, reminder_gap_days: settings.reminder_gap_days });
+    const { payment_terms_days: terms, reminder_gap_days: gap } = form.data;
+
+    return (
+        <Modal title="Overdue invoices" onClose={onClose} footer={<button className="primary" form="times" disabled={form.processing || !form.isDirty}>Save</button>}>
+            <form id="times" className="stack" onSubmit={(e) => { e.preventDefault(); form.post('/settings', { preserveScroll: true, onSuccess: onClose }); }}>
+                <label className="slide">
+                    <span>Days to pay<b>{plural(terms, 'day')}</b></span>
+                    <input type="range" min={ranges.terms[0]} max={ranges.terms[1]} value={terms} aria-valuetext={plural(terms, 'day')} style={fill(terms, ranges.terms)} onChange={(e) => form.setData('payment_terms_days', Number(e.target.value))} />
+                </label>
+                <label className="slide">
+                    <span>Rest after a reminder<b>{plural(gap, 'day')}</b></span>
+                    <input type="range" min={ranges.gap[0]} max={ranges.gap[1]} value={gap} aria-valuetext={plural(gap, 'day')} style={fill(gap, ranges.gap)} onChange={(e) => form.setData('reminder_gap_days', Number(e.target.value))} />
+                </label>
+                <p className="callout">An invoice dated 1 March is due on {dueFrom(terms)}. A customer who was reminded comes back to the list {plural(gap, 'day')} later, if still unpaid.</p>
+                {(form.errors.payment_terms_days || form.errors.reminder_gap_days) && <p className="problem" role="alert">{form.errors.payment_terms_days ?? form.errors.reminder_gap_days}</p>}
+            </form>
+        </Modal>
+    );
+}
+
+const dueFrom = (days: number) => new Date(Date.UTC(2027, 2, 1 + days)).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+
+function Messages({ list, places, onClose }: { list: string[]; places: string[]; onClose: () => void }) {
+    const [texts, setTexts] = useState(list);
+    const [at, setAt] = useState(0);
+    const [errors, setErrors] = useState<Record<string, string>>({});
+    const [busy, setBusy] = useState(false);
+    const area = useRef<HTMLTextAreaElement>(null);
+    const write = (text: string) => setTexts(texts.map((t, i) => (i === at ? text : t)));
+    const insert = (word: string) => {
+        const { selectionStart: from, selectionEnd: to } = area.current!;
+        write(texts[at].slice(0, from) + word + texts[at].slice(to));
+        requestAnimationFrame(() => { area.current?.focus(); area.current?.setSelectionRange(from + word.length, from + word.length); });
+    };
+    const save = (e: FormEvent) => {
+        e.preventDefault();
+        router.post('/settings', { reminder_messages: texts }, {
+            preserveScroll: true, onStart: () => setBusy(true), onFinish: () => setBusy(false), onSuccess: onClose,
+            onError: (e) => { setErrors(e); const first = [0, 1, 2].find((i) => e[`reminder_messages.${i}`]); if (first !== undefined) setAt(first); },
+        });
+    };
+
+    return (
+        <Modal title="Reminder messages" onClose={onClose} footer={<button className="primary" form="messages" disabled={busy || texts.join('\0') === list.join('\0')}>Save</button>}>
+            <form id="messages" className="stack" onSubmit={save}>
+                <div className="quick" role="group" aria-label="Tone">{tones.map((t, i) => <button key={t} type="button" aria-pressed={at === i} onClick={() => setAt(i)}>{t}{errors[`reminder_messages.${i}`] && <span className="problem"> !</span>}</button>)}</div>
+                <label className="field letter">{tones[at]} message<textarea ref={area} rows={12} maxLength={2000} value={texts[at]} onChange={(e) => write(e.target.value)} /></label>
+                {errors[`reminder_messages.${at}`] && <p className="problem" role="alert">{errors[`reminder_messages.${at}`]}</p>}
+                <div>
+                    <p className="hint">Add a word that is filled in for each customer:</p>
+                    <div className="words">{places.map((p) => <button key={p} type="button" onClick={() => insert(p)}>{p}</button>)}</div>
+                </div>
             </form>
         </Modal>
     );

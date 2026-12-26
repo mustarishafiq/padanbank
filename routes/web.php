@@ -7,6 +7,7 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ImportController;
 use App\Http\Controllers\IntegrationController;
 use App\Http\Controllers\LedgerController;
+use App\Http\Controllers\ReminderController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\SessionController;
 use App\Http\Controllers\SettingsController;
@@ -51,6 +52,12 @@ Route::middleware(['auth', UseCompany::class])->group(function () {
     Route::post('/payments/{transaction}/set-aside', [LedgerController::class, 'setAside'])->whereNumber('transaction');
     Route::post('/payments/{transaction}/restore', [LedgerController::class, 'restore'])->whereNumber('transaction');
     Route::post('/payments/{transaction}/match', [LedgerController::class, 'pair'])->whereNumber('transaction');
+
+    Route::get('/reminders', [ReminderController::class, 'index']);
+    Route::post('/reminders', [ReminderController::class, 'sent']);
+    Route::post('/reminders/pause', [ReminderController::class, 'pause']);
+    Route::post('/reminders/resume', [ReminderController::class, 'resume']);
+    Route::post('/reminders/contact', [ReminderController::class, 'contact']);
 
     Route::get('/companies', [CompanyController::class, 'index']);
     Route::post('/companies/new', [CompanyController::class, 'store'])->middleware('throttle:10,1');

@@ -61,6 +61,25 @@ Every bank names its columns differently, so there is no fixed list of supported
 
 ![Match the columns](docs/screenshots/columns.png)
 
+### Read PDF statements
+
+Most people get their statement as a PDF, which has words at places on a page and no table. PadanBank rebuilds the table from those places: it finds the column names, sees which amounts line up under which column, and joins descriptions that run over several lines.
+
+It then checks itself. If the statement has a running balance, every payment must explain the step from one balance to the next. When it all agrees, the page says so. When something does not, nothing is added until a person has looked.
+
+![A PDF statement, checked against its balance](docs/screenshots/pdf.png)
+
+A locked PDF asks for its password, uses it once and forgets it. The PDF itself is never stored.
+
+### Remind customers who are late
+
+Overdue invoices per customer, with a message ready in three tones. PadanBank never sends anything itself: a person reads the draft, changes it, opens it in WhatsApp or email, and then marks it as sent. The customer rests for a week before coming back to the list, or until a promised date.
+
+![Reminders](docs/screenshots/reminders.png)
+![A reminder ready to send](docs/screenshots/reminder.png)
+
+The hard part is not to chase someone who has paid. So lateness is counted to the last day in the bank statements and not to today, an old statement gives a warning, and an invoice that a waiting payment may settle is left out until that payment is reviewed.
+
 ### Close a small difference
 
 A customer pays RM3,427.81 for an RM3,429.81 invoice because the bank took a fee. Up to RM2.00 can be closed in one tick, or another amount the company chooses. Anything larger stays open as debt.
@@ -98,7 +117,7 @@ An admin can also turn on **Require a second person**. Then every part goes thro
 
 ### Rules each company sets for itself
 
-The approval limit, how split payments are found, the largest balance that can be closed, and the reasons for setting money aside. Every change is written to the history with the old and the new value.
+The approval limit, how split payments are found, the largest balance that can be closed, the reasons for setting money aside, how many days customers have to pay, and the words of each reminder. Every change is written to the history with the old and the new value.
 
 ![Settings](docs/screenshots/settings.png)
 
@@ -129,7 +148,7 @@ Works from 320px wide. The same dialog is a popup on desktop, a side panel on ta
 <details>
 <summary>More screens: upload, learned names, history, people, sign in</summary>
 
-**Upload.** Drag in a CSV or Excel file and watch its progress. Bad rows are reported by row number, and saved formats are listed.
+**Upload.** Drag in a CSV, Excel or PDF file and watch its progress. Bad rows are reported by row number, and saved formats are listed.
 ![Upload](docs/screenshots/upload.png)
 
 **Learned names.** Which payer name belongs to which customer, and how often that was confirmed.
@@ -158,16 +177,17 @@ Open http://localhost:8000. Pick a demo account on the sign-in page (password `p
 1. **Upload**: add `samples/invoices-september.csv`, then `samples/bank-september.csv`.
 2. **Review > Certain**: confirm all. Some of the remaining payments soon become certain too, because their payer names are now known.
 3. Upload the same bank file again. It adds 0 rows.
-4. Try a file it has never seen: add `samples/invoices-october.csv`, then `samples/bank-october.xlsx`. Check the suggested columns and save. Then upload `samples/bank-october.csv`, the same statement as CSV. It adds 0 rows.
+4. Try a file it has never seen: add `samples/invoices-october.csv`, then `samples/bank-october.xlsx`. Check the suggested columns and save. Then upload `samples/bank-october.csv`, the same statement as CSV. It adds 0 rows. `samples/bank-october.pdf` is the same statement once more, and also adds 0.
 5. The demo limit is RM4,000, so a few of those payments are now waiting under **Approvals**. Sign in as Badrul in another browser and approve one. The possible split payments are on the same page. As Citra, open **Settings** and turn on **Require a second person** to make those need approval too.
-6. Switch to **Butik Seri Laut** at the top left. It already has data, and Badrul is only staff there.
+6. Open **Reminders** to see who is late and write to one of them.
+7. Switch to **Butik Seri Laut** at the top left. It already has data, and Badrul is only staff there.
 
 All sample companies and people are invented. The Docker setup is for demos: its passwords are public and it uses PHP's built-in server.
 
 <details>
 <summary>Without Docker</summary>
 
-Needs PHP 8.3, Node 22 and PostgreSQL 16.
+Needs PHP 8.3, Node 22, PostgreSQL 16 and Poppler (`apt install poppler-utils` or `brew install poppler`), which reads the PDF statements.
 
 ```sh
 psql -U postgres -f docker/db-init.sql      # an ordinary user, not a superuser
@@ -287,7 +307,7 @@ Full reference, with signature check: [docs/API.md](docs/API.md)
 
 ```mermaid
 flowchart LR
-    CSV[CSV or Excel upload] --> Q[Queue worker]
+    CSV[CSV, Excel or PDF upload] --> Q[Queue worker]
     API[API] --> DB
     Q --> R[TableReader<br/>validate and fingerprint]
     R -.->|new column names| P[A person matches<br/>the columns once]
@@ -316,6 +336,9 @@ flowchart LR
 - **Uploads are idempotent.** Each bank row has a fingerprint with a unique index. Two genuinely identical payments in one file are both kept.
 - **Doubt is a question, not a guess.** If nothing tells money in from money out, or dates only make sense with the month first, the file waits for a person. Silently wrong is worse than slow.
 - **The Excel reader is small and has limits.** It reads values only. It counts the bytes it really unpacks, refuses document types and entities, and refuses files that are cut off. A test unpacks a 44 MB sheet from a tiny zip and checks that memory stays low.
+- **A PDF is read by a separate program with limits.** Poppler runs with fixed memory, time and page limits, so a broken file cannot take the app down. Only the rows are kept, not the PDF or its password.
+- **The balance is the proof.** Reading a PDF is guesswork about positions, so the result is not trusted by itself. Swapped columns or a lost row break the running balance, and a person is asked.
+- **A sent reminder is always recorded.** Even if the debt changed a second ago, the message has left. Refusing to save it would only hide that.
 - **Background reads do not write the session.** Laravel saves the whole session at once. A poll that overlapped a click could put the old copy back and lose the message about that click.
 - **The last part of a split is judged like the first.** Approved parts still count, a match made by hand is judged at that moment, and two parts confirmed at the same time wait for each other. Otherwise one person could still confirm a part alone.
 - **Two people can work at once.** Rows are locked in a fixed order (payment, invoices by id, match). The slower person gets a message, not a double payment.
@@ -340,7 +363,9 @@ flowchart LR
 | `app/Support/WebhookTarget.php` | Blocks internal addresses |
 | `app/Actions/RefreshSuggestions.php` | Runs the engine and replaces old suggestions |
 | `app/Learning`, `resources/model` | Models, the experiment, and its saved results |
-| `app/Import/TableReader.php` | Finds the columns and reads the rows, for CSV and Excel alike |
+| `app/Import/TableReader.php` | Finds the columns and reads the rows, for CSV, Excel and PDF alike |
+| `app/Import/PdfStatement.php`, `app/Import/BalanceCheck.php` | Rebuilds the table of a PDF statement, and checks it with the running balance |
+| `app/Support/Overdue.php`, `app/Actions/Reminders.php` | Who is late, and what was sent or paused |
 | `app/Import/Xlsx.php` | Excel reader with fixed limits |
 | `app/Http/Controllers/ColumnsController.php` | Preview, save and remove file formats |
 | `app/Jobs` | Background processing |
@@ -357,7 +382,7 @@ php artisan padan:benchmark
 php artisan padan:train      # optional, rewrites resources/model
 ```
 
-172 tests cover company separation, settings, the API, webhooks, matching rules, CSV and Excel reading, saved formats, money handling, part payments, small write-offs, set-aside payments, approvals, split payments, roles, model suggestions, search, undo, stale decisions, dashboard sums and Excel formula injection. Tests fail the build if the rules or the model lose accuracy. CI also runs type checks, the frontend build and code style.
+194 tests cover company separation, settings, the API, webhooks, matching rules, CSV, Excel and PDF reading, saved formats, money handling, part payments, small write-offs, set-aside payments, approvals, split payments, reminders, roles, model suggestions, search, undo, stale decisions, dashboard sums and Excel formula injection. Tests fail the build if the rules or the model lose accuracy. CI also runs type checks, the frontend build and code style.
 
 Two users claiming the same invoices at the same moment was checked by hand against a running server: 8 rounds, one winner each time, no double payment. The same was done with one person confirming a payment while another set it aside. That check is not part of CI.
 
@@ -369,7 +394,9 @@ Two users claiming the same invoices at the same moment was checked by hand agai
 - Some warnings are false alarms. On 40 months of ordinary invented trade it raised 15 warnings for 3,947 payments. Real trade will differ.
 - When a second person is required, a request holds its invoice. Parts that pay the same invoice are approved one after another, or released together by a supervisor's check.
 - The matching points and roles are fixed in the code. The accuracy results and the access rules depend on them.
-- Excel means `.xlsx`. Old `.xls` files and files with a password must be saved again first. PDF statements are not read.
+- Excel means `.xlsx`. Old `.xls` files and Excel files with a password must be saved again first.
+- PDF reading was tested on 120 invented statements in five layouts, not on real ones. A scanned PDF has no text and cannot be read. Without a running balance nothing proves the result, so a person checks the first file of each kind.
+- Reminders use one payment period for the whole company, counted from the invoice date. A customer is known by name only, so two spellings are two customers.
 - A file must have a row with column names. The formats were tested with invented files, not with real statements from each bank.
 - If a format is changed after some rows were added, uploading the same file again can add those rows twice, because their descriptions differ.
 - The API accepts invoices, not bank payments.

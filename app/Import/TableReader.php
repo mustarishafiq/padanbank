@@ -16,8 +16,8 @@ final class TableReader
     private const NAMES = [
         'bank' => [
             'date' => ['tarikh', 'date', 'transaction date', 'tarikh transaksi', 'posting date'],
-            'description' => ['keterangan', 'description', 'transaction description', 'butiran', 'details'],
-            'amount' => ['kredit', 'credit', 'credit amount', 'duit masuk', 'money in', 'jumlah', 'amount'],
+            'description' => ['keterangan', 'description', 'transaction description', 'transaction details', 'butiran', 'details'],
+            'amount' => ['kredit', 'credit', 'credit amount', 'duit masuk', 'wang masuk', 'money in', 'paid in', 'deposit', 'deposits', 'jumlah', 'amount'],
             'reference' => ['rujukan', 'reference', 'ref no', 'no rujukan'],
         ],
         'invoice' => [
@@ -215,7 +215,7 @@ final class TableReader
         foreach ($tables as [$table, $header]) {
             $text = $real = false;
             foreach ($table->below($header) as $number => $cells) {
-                if (trim(implode('', $cells)) === '') {
+                if (trim(implode('', $cells)) === '' || self::isBalanceOnly($table, $layout, $cells)) {
                     continue;
                 }
                 try {
@@ -223,7 +223,8 @@ final class TableReader
                     $row === null ? $skipped++ : $rows[] = $row;
                     preg_match('/^\d{4}-/', $layout->value($cells, 'date')) ? $real = true : $text = true;
                 } catch (InvalidArgumentException $e) {
-                    $errors[] = ['row' => $number, 'sheet' => count($tables) > 1 ? $table->name : null, 'message' => $e->getMessage()];
+                    $errors[] = ['row' => $number, 'sheet' => count($tables) > 1 ? $table->name : null, 'message' => $e->getMessage()]
+                        + (isset($table->places[$number]) ? ['place' => $table->places[$number]] : []);
                 }
             }
             if ($table->excel && $text && $real) {
@@ -259,6 +260,28 @@ final class TableReader
         }
 
         return $row;
+    }
+
+    /** "Opening balance" and the like: a line of the statement without a payment. */
+    private static function isBalanceOnly(Table $table, Layout $layout, array $cells): bool
+    {
+        return $table->balance !== null && trim($cells[$table->balance] ?? '') !== '' && $layout->value($cells, 'amount') === '' && BalanceCheck::others($table, $layout, $cells) === [];
+    }
+
+    /** The amount in sen, below zero for money out, or null when the row cannot be read. */
+    public static function signed(array $cells, Layout $layout, array $others): ?int
+    {
+        try {
+            $row = self::row($cells, $layout);
+            if ($row !== null) {
+                return $row['amount_sen'];
+            }
+            $out = $layout->value($cells, 'amount') ?: (count($others) === 1 ? $others[0] : '');
+
+            return $out === '' ? null : -Money::parse(trim(preg_replace('/[-+()]|\s*[CD]R?$/i', '', $out)));
+        } catch (InvalidArgumentException) {
+            return null;
+        }
     }
 
     /** Banks mark money out in different ways: an empty credit, a minus, brackets, "500.00DR", or a D/C column. */

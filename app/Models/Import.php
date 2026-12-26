@@ -10,7 +10,7 @@ class Import extends Model
 {
     protected $guarded = [];
 
-    protected $casts = ['row_errors' => 'array'];
+    protected $casts = ['row_errors' => 'array', 'proof' => 'array'];
 
     public function user(): BelongsTo
     {

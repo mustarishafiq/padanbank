@@ -8,6 +8,7 @@ use App\Http\Middleware\UseCompany;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
+use Illuminate\Http\Exceptions\ThrottleRequestsException;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Middleware\SubstituteBindings;
 use Illuminate\Routing\Middleware\ThrottleRequests;
@@ -34,4 +35,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->dontReport(LedgerConflict::class);
         $exceptions->render(fn (LedgerConflict $e) => back()->with('problem', $e->getMessage()));
         $exceptions->render(fn (AccessDeniedHttpException $e, Request $request) => $request->user() ? redirect('/')->with('problem', 'Your role has no access to that page.') : null);
+        // The keys are the fields of the forms with a limit: sign-in and upload.
+        $exceptions->render(fn (ThrottleRequestsException $e, Request $request) => $request->is('api/*') || $request->expectsJson() ? null
+            : back()->with('problem', 'Too many tries. Wait a minute, then try again.')->withErrors(array_fill_keys(['email', 'file'], 'Too many tries. Wait a minute, then try again.')));
     })->create();

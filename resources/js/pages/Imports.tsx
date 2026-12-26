@@ -5,11 +5,14 @@ import { useEffect, useRef, useState } from 'react';
 import ChooseColumns from '../parts/ChooseColumns';
 import Icon from '../parts/Icon';
 import Modal from '../parts/Modal';
+import { glide } from '../parts/Shell';
 
 type Import = {
     id: number; kind: 'bank' | 'invoice'; filename: string; status: string; progress: number; added: number; duplicates: number;
-    skipped: number; failure: string | null; errors: { row: number | null; sheet?: string | null; message: string }[]; by: string; at: string;
+    skipped: number; failure: string | null; errors: { row: number | null; sheet?: string | null; place?: string; message: string }[]; by: string; at: string;
     mine: boolean; format: string | null; note: string | null; question: string | null;
+    /** PDF statements: payments that agree with the running balance. */
+    proof: { rows: number; proved: number; wrong: string[] } | null;
 };
 type Format = { id: number; kind: 'bank' | 'invoice'; name: string; uses: number; columns: { field: string; names: string }[] };
 
@@ -69,6 +72,9 @@ export default function Imports({ imports, formats }: { imports: Import[]; forma
                                     <b>{i.filename}</b>
                                     <small>{i.kind === 'bank' ? 'Bank statement' : 'Invoices'}, {i.by}, {i.at}{i.format && `, read as ${i.format}`}</small>
                                     {i.status === 'done' && <p>{plural(i.added, 'new row')}{i.duplicates > 0 && `, ${i.duplicates} already here`}{i.skipped > 0 && `, ${i.skipped} money out skipped`}</p>}
+                                    {i.status === 'done' && i.proof && (i.proof.wrong.length === 0
+                                        ? <p className="proof"><Icon name="check" size={16} />The running balance agrees with {i.proof.proved === i.proof.rows ? `all ${plural(i.proof.rows, 'payment')}` : `${i.proof.proved} of ${plural(i.proof.rows, 'payment')}`}, in and out</p>
+                                        : <p className="file-note">The running balance does not agree at {i.proof.wrong.slice(0, 3).join('; ')}{i.proof.wrong.length > 3 && ' and other places'}. Check these against the statement.</p>)}
                                     {i.note && <p className="file-note">{i.note}</p>}
                                     {i.status === 'columns' && <div className="ask"><p>{i.question} Nothing is added until you choose the columns.</p><button className="primary" onClick={() => setOpen(i.id)}>Choose columns</button></div>}
                                     {i.status === 'failed' && <p className="problem">{i.failure}</p>}
@@ -81,7 +87,7 @@ export default function Imports({ imports, formats }: { imports: Import[]; forma
                                     {i.errors.length > 0 && (
                                         <details>
                                             <summary>{plural(i.errors.length, 'row')} not added</summary>
-                                            <ul>{i.errors.map((e, n) => <li key={n}>{e.sheet && `Sheet ${e.sheet}, `}{e.row && `${e.sheet ? 'row' : 'Row'} ${e.row}: `}{e.message}</li>)}</ul>
+                                            <ul>{i.errors.map((e, n) => <li key={n}>{e.place ? `${e.place}: ` : <>{e.sheet && `Sheet ${e.sheet}, `}{e.row && `${e.sheet ? 'row' : 'Row'} ${e.row}: `}</>}{e.message}</li>)}</ul>
                                         </details>
                                     )}
                                 </div>
@@ -104,8 +110,11 @@ export default function Imports({ imports, formats }: { imports: Import[]; forma
 function Upload({ kind, title, columns }: { kind: 'bank' | 'invoice'; title: string; columns: string }) {
     const input = useRef<HTMLInputElement>(null);
     const [over, setOver] = useState(false);
-    const form = useForm<{ kind: string; file: File | null; ask: boolean }>({ kind, file: null, ask: false });
-    const choose = (file?: File) => { if (file) { form.clearErrors(); form.setData('file', file); } };
+    const form = useForm<{ kind: string; file: File | null; ask: boolean; password: string }>({ kind, file: null, ask: false, password: '' });
+    const [locked, setLocked] = useState(false);
+    const choose = (file?: File) => { if (file) { form.clearErrors(); setLocked(false); form.setData((d) => ({ ...d, file, password: '' })); } };
+    const secret = useRef<HTMLInputElement>(null);
+    useEffect(() => { if (locked) secret.current?.focus(); }, [locked]);
 
     return (
         <form
@@ -115,19 +124,30 @@ function Upload({ kind, title, columns }: { kind: 'bank' | 'invoice'; title: str
             onDrop={(e) => { e.preventDefault(); setOver(false); choose(e.dataTransfer.files[0]); }}
             onSubmit={(e) => {
                 e.preventDefault();
-                form.post('/upload', { preserveScroll: true, onSuccess: () => { form.setData((d) => ({ ...d, file: null, ask: false })); if (input.current) input.current.value = ''; } });
+                form.post('/upload', { preserveScroll: true, onError: (e) => { if (e.password) setLocked(true); }, onSuccess: () => { setLocked(false); form.setData((d) => ({ ...d, file: null, ask: false, password: '' })); if (input.current) input.current.value = ''; } });
             }}
         >
             <span className="badge"><Icon name={kind === 'bank' ? 'upload' : 'file'} /></span>
             <h2>{title}</h2>
             <p>{columns}. Other column names work too: you are asked once.</p>
             <label className="button pick">
-                <span>{form.data.file?.name ?? 'Choose CSV or Excel'}</span>
-                <input ref={input} type="file" accept=".csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={(e) => choose(e.target.files?.[0])} />
+                <span>{form.data.file?.name ?? (kind === 'bank' ? 'Choose CSV, Excel or PDF' : 'Choose CSV or Excel')}</span>
+                <input ref={input} type="file" accept={`.csv,.txt,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet${kind === 'bank' ? ',.pdf,application/pdf' : ''}`} onChange={(e) => choose(e.target.files?.[0])} />
             </label>
             {form.data.file && <label className="tickbox"><input type="checkbox" checked={form.data.ask} onChange={(e) => form.setData('ask', e.target.checked)} />Let me choose the columns</label>}
+            <AnimatePresence initial={false}>
+                {locked && (
+                    <motion.div className="unlock" initial={{ height: 0, opacity: 0 }} animate={{ height: 'auto', opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={glide}>
+                        <label className="field"><span className="with-icon"><Icon name="key" size={18} />PDF password</span>
+                            <input ref={secret} type="password" autoComplete="off" maxLength={128} value={form.data.password} onChange={(e) => form.setData('password', e.target.value)} aria-invalid={!!form.errors.password} />
+                        </label>
+                        {form.errors.password && <p className="problem" role="alert">{form.errors.password}</p>}
+                        <p className="hint">Used once to open the file, then forgotten.</p>
+                    </motion.div>
+                )}
+            </AnimatePresence>
             {form.errors.file && <p className="problem" role="alert">{form.errors.file}</p>}
-            <button className="primary" disabled={!form.data.file || form.processing}>Upload</button>
+            <button className="primary" disabled={!form.data.file || form.processing || (locked && !form.data.password)}>{form.processing ? 'Reading' : 'Upload'}</button>
         </form>
     );
 }

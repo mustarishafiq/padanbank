@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Import\BalanceCheck;
 use App\Import\Layout;
 use App\Import\SheetFile;
 use App\Import\Table;
@@ -37,10 +38,12 @@ class ColumnsController extends Controller
         $read = null;
         if ($layout->missing() === []) {
             $file = TableReader::read([[$table, $header]], $layout);
+            $proof = $table->pdf() ? BalanceCheck::run($table, $header, $layout) : null;
             $dates = array_column($file['rows'], 'date');
             $read = [
                 'rows' => array_slice($file['rows'], 0, 3), 'in' => count($file['rows']), 'out' => $file['skipped'],
                 'sen' => array_sum(array_column($file['rows'], 'amount_sen')), 'bad' => count($file['errors']), 'errors' => array_slice($file['errors'], 0, 3),
+                'proof' => $proof ? ['rows' => $proof['rows'], 'proved' => $proof['proved'], 'wrong' => array_slice($proof['wrong'], 0, 3), 'wrong_count' => count($proof['wrong'])] : null,
                 'from' => $dates ? min($dates) : null, 'to' => $dates ? max($dates) : null,
             ];
         }
@@ -52,7 +55,7 @@ class ColumnsController extends Controller
             'names' => array_map(fn (int $c) => trim($table->rows[$header][$c] ?? ''), range(0, max(0, $table->width() - 1))),
             'sample' => array_slice(array_map(fn ($cells) => array_map(fn ($c) => mb_substr(trim($c), 0, 60), $cells), array_values($below)), 0, 4),
             'columns' => (object) $layout->columns, 'month_first' => $layout->monthFirst, 'read' => $read,
-            'partial' => count($table->rows) >= self::PREVIEW,
+            'partial' => ! $table->pdf() && count($table->rows) >= self::PREVIEW, 'pdf' => $table->pdf(),
         ]);
     }
 
@@ -88,7 +91,7 @@ class ColumnsController extends Controller
         if (! $saved) {
             return back()->with('problem', self::GONE);
         }
-        ProcessImport::dispatch($import->refresh());
+        ProcessImport::dispatch($import->refresh(), checked: true);
 
         return redirect('/upload')->with('notice', "Format \"{$name}\" saved. Files like this are now read without asking.");
     }

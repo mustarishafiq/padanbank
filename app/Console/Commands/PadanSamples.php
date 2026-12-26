@@ -21,7 +21,8 @@ class PadanSamples extends Command
             file_put_contents(base_path("samples/bank-{$name}.csv"), $data->bankCsv());
         }
         $data->bankXlsx(base_path('samples/bank-october.xlsx'));
-        $this->info('Five files written to samples/.');
+        file_put_contents(base_path('samples/bank-october.pdf'), $data->bankPdf());
+        $this->info('Six files written to samples/.');
 
         return self::SUCCESS;
     }

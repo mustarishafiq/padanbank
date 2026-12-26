@@ -4,10 +4,27 @@ namespace App\Import;
 
 use InvalidArgumentException;
 
-/** Opens a CSV or Excel file. The type is decided by the content, not by the file name. */
+/**
+ * Opens a CSV or Excel file. The type is decided by the content, not by the file name.
+ * A PDF is turned into rows when it is uploaded, and only those rows are kept.
+ */
 final class SheetFile
 {
     public const MAX_ROWS = 50_000;
+
+    /** Our own files, with rows taken from a PDF. An upload never has this name on disk. */
+    public const FROM_PDF = '.pdf-rows';
+
+    public static function isPdf(string $path): bool
+    {
+        return str_contains((string) file_get_contents($path, length: 1024), '%PDF-');
+    }
+
+    /** What is kept of a PDF. */
+    public static function pack(Table $table): string
+    {
+        return json_encode(['rows' => $table->rows, 'places' => $table->places, 'balance' => $table->balance], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
+    }
 
     /**
      * A CSV file does not say what separates its columns, so there is one reading for each possibility.
@@ -17,6 +34,11 @@ final class SheetFile
      */
     public static function open(string $path, ?int $only = null): array
     {
+        if (str_ends_with($path, self::FROM_PDF)) {
+            $kept = json_decode((string) file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
+
+            return [[new Table('', $kept['rows'], places: $kept['places'], balance: $kept['balance'])]];
+        }
         $start = (string) file_get_contents($path, length: 1024);
         if (str_starts_with($start, "PK\x03\x04")) {
             return [Xlsx::read($path, $only)];

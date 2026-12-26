@@ -5,6 +5,7 @@ namespace App\Actions;
 use App\Jobs\RefreshSuggestionsJob;
 use App\Models\AuditLog;
 use App\Models\Company;
+use App\Models\Reminder;
 use App\Models\User;
 use App\Support\Money;
 use App\Support\Tenant;
@@ -19,6 +20,13 @@ final class Settings
     public const DAYS = [2, 31];
 
     public const NEAR = [50, 99];
+
+    public const TERMS = [0, 180];
+
+    public const GAP = [1, 60];
+
+    /** Words in a reminder that are replaced. */
+    public const PLACES = ['{customer}', '{invoices}', '{total}', '{date}', '{company}'];
 
     /** @param array<string, mixed> $new company columns to change */
     public function save(array $new, User $by): void
@@ -49,6 +57,9 @@ final class Settings
             'split_needs_approval' => 'Turned '.($new ? 'on' : 'off').' approval for possible split payments',
             'split_days' => "Changed the split payment period from {$old} to {$new} days",
             'split_near_percent' => "Changed \"just under the limit\" from {$old}% to {$new}%",
+            'payment_terms_days' => "Changed the payment terms from {$old} to {$new} days",
+            'reminder_gap_days' => "Changed the days between reminders from {$old} to {$new}",
+            'reminder_messages' => 'Changed the reminder messages: '.implode(', ', array_filter(Reminder::TONES, fn ($tone) => $old[$tone - 1] !== $new[$tone - 1], ARRAY_FILTER_USE_KEY)),
             'set_aside_reasons' => 'Changed the set-aside reasons. '.implode('. ', array_filter([
                 ($gone = array_diff($old, $new)) ? 'Removed: '.implode(', ', $gone) : null,
                 ($added = array_diff($new, $old)) ? 'Added: '.implode(', ', $added) : null,

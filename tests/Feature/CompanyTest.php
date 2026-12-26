@@ -124,7 +124,7 @@ class CompanyTest extends TestCase
         $this->invoices('INV-1001,Kedai Maju,01/10/2026,500.00');
         $this->bank('05/10/2026,IBG KEDAI MAJU INV1001,500.00');
         $spy = User::factory()->member(Role::Admin, $this->other())->create();
-        foreach (['/', '/review?tab=certain', '/approvals', '/upload', '/names', '/history', '/people', '/integrations', '/companies', '/open-invoices?sen=50000'] as $path) {
+        foreach (['/', '/review?tab=certain', '/approvals', '/upload', '/names', '/reminders', '/history', '/people', '/integrations', '/companies', '/open-invoices?sen=50000'] as $path) {
             $page = $this->actingAs($spy)->get($path)->assertOk()->getContent();
             foreach (['KEDAI MAJU', 'Kedai Maju', 'INV-1001', 'Test Shop', $this->user->email] as $secret) {
                 $this->assertStringNotContainsString($secret, $page, $path);

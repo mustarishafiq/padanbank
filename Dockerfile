@@ -13,7 +13,7 @@ COPY . .
 RUN composer dump-autoload --no-dev --optimize --no-scripts --ignore-platform-reqs
 
 FROM ubuntu:24.04
-RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates \
+RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates poppler-utils \
         php8.3-cli php8.3-pgsql php8.3-mbstring php8.3-xml php8.3-zip php8.3-intl php8.3-curl \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app

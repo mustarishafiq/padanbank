@@ -11,8 +11,8 @@ type Choice = { sheet: number; header: number; columns?: Columns; month_first?: 
 type Read = { date: string; amount_sen: number; description?: string; reference?: string; number?: string; customer?: string };
 type Preview = {
     sheets: string[]; sheet: number; headers: Record<string, string>; header: number; names: string[]; sample: string[][];
-    columns: Columns; month_first: boolean; partial: boolean;
-    read: { rows: Read[]; in: number; out: number; sen: number; bad: number; errors: { row: number; message: string }[]; from: string | null; to: string | null } | null;
+    columns: Columns; month_first: boolean; partial: boolean; pdf: boolean;
+    read: { rows: Read[]; in: number; out: number; sen: number; bad: number; errors: { row: number; place?: string; message: string }[]; proof: { rows: number; proved: number; wrong: string[]; wrong_count: number } | null; from: string | null; to: string | null } | null;
 };
 type Field = { key: string; label: string; none?: string };
 
@@ -102,7 +102,7 @@ export default function ChooseColumns({ file, onClose }: { file: Waiting; onClos
             {!view && !failed && <div className="grid-wait" aria-label="Loading the file" />}
             {view && (
                 <>
-                    {(view.sheets.length > 1 || Object.keys(view.headers).length > 1) && (
+                    {!view.pdf && (view.sheets.length > 1 || Object.keys(view.headers).length > 1) && (
                         <div className="where">
                             {view.sheets.length > 1 && (
                                 <label className="field">Sheet
@@ -188,7 +188,10 @@ export default function ChooseColumns({ file, onClose }: { file: Waiting; onClos
                                         ))}
                                     </AnimatePresence>
                                 </ul>
-                                {read.errors.map((e) => <p key={e.row} className="wrong">Row {e.row}: {e.message}</p>)}
+                                {read.proof && (read.proof.wrong_count === 0
+                                    ? read.proof.proved > 0 && <p className="right"><Icon name="check" size={16} />The running balance agrees with {read.proof.proved} of {plural(read.proof.rows, 'payment')}, in and out.</p>
+                                    : <p className="wrong">The running balance does not agree at {plural(read.proof.wrong_count, 'payment')}, first at {read.proof.wrong[0]}. Check that Credit or amount is the money in column.</p>)}
+                                {read.errors.map((e) => <p key={e.row} className="wrong">{e.place ?? `Row ${e.row}`}: {e.message}</p>)}
                                 {file.kind === 'bank' && read.out === 0 && read.in > 0 && <p className="wrong">No money out was found. If this file also lists money out, check the Credit or amount and In or out columns.</p>}
                             </>
                         )}

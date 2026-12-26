@@ -12,6 +12,7 @@ const items: Item[] = [
     { href: '/review', label: 'Review', icon: 'review' },
     { href: '/approvals', label: 'Approvals', icon: 'approve' },
     { href: '/upload', label: 'Upload', icon: 'upload' },
+    { href: '/reminders', label: 'Reminders', icon: 'bell', more: true },
     { href: '/names', label: 'Names', icon: 'names', more: true },
     { href: '/accuracy', label: 'Accuracy', icon: 'target', more: true },
     { href: '/history', label: 'History', icon: 'history', more: true },
