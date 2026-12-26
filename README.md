@@ -6,7 +6,7 @@
 
 ![PadanBank in use](docs/screenshots/demo.gif)
 
-[Watch the full demo](docs/demo.mp4) (84 seconds), which also shows a supervisor checking a possible split payment and approving a large one.
+[Watch the full demo](docs/demo.mp4) (111 seconds), which also shows a supervisor checking a possible split payment and approving a large one, before an admin changes the rules.
 
 **Stack:** Laravel 13, PHP 8.3 (including the machine learning), PostgreSQL 16, Inertia, React 19, TypeScript, Motion, Docker, GitHub Actions.
 
